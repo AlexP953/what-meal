@@ -28,11 +28,13 @@ async function main() {
   assert.equal(anonymous.code, "UNAUTHORIZED");
 
   if (mode === "seed") {
-    await json(await client.request("/api/users", {
+    assert.equal((await client.request("/register")).status, 200);
+    const account = await json<{ role: string }>(await client.request("/api/users", {
       method: "POST",
       headers: { "content-type": "application/json", origin: url.origin },
       body: JSON.stringify(secrets),
     }), 201);
+    assert.equal(account.role, "user");
   }
 
   const signIn = await client.signIn(secrets.email, secrets.password, "https://foreign.example/meals");
@@ -40,8 +42,10 @@ async function main() {
   assert.ok(sessionCookie?.split(";").some(attribute => attribute.trim().toLowerCase() === "secure"));
   const redirect = await json<{ url: string }>(signIn, 200);
   assert.equal(new URL(redirect.url).origin, url.origin);
-  const session = await json<{ user: { id: string } }>(await client.request("/api/auth/session"), 200);
+  const session = await json<{ user: { id: string; role: string } }>(await client.request("/api/auth/session"), 200);
   assert.ok(session.user?.id);
+  assert.equal(session.user.role, "user");
+  assert.equal((await client.request("/meals")).status, 200);
 
   const write = (origin: string) => client.request("/api/meals", {
     method: "POST",
@@ -59,6 +63,14 @@ async function main() {
   assert.ok(meals.some(item => item.id === id && item.user === session.user.id));
   assert.equal(meal.userId, session.user.id);
   for (const [key, value] of Object.entries(fixture)) assert.equal(meal[key as keyof PublicMeal], value);
+
+  assert.equal((await client.signOut()).status, 200);
+  assert.equal(await json(await client.request("/api/auth/session"), 200), null);
+  const signedOut = await json<{ code: string }>(await client.request("/api/meals"), 401);
+  assert.equal(signedOut.code, "UNAUTHORIZED");
+  const diary = await client.request("/meals");
+  assert.equal(diary.status, 307);
+  assert.equal(new URL(diary.headers.get("location") ?? "", url.origin).href, url.origin + "/login");
 
   if (mode === "seed") {
     await writeFile(snapshot, JSON.stringify({ ...secrets, meal }), { mode: 0o600, flag: "wx" });
