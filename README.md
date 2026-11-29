@@ -1,6 +1,16 @@
 # What Meal
 
-Aplicación Next.js con React, TypeScript, Auth.js y MongoDB.
+What Meal es un diario de comidas. Puedes registrar qué comiste, cuándo y
+cómo te sentó, filtrar las entradas y volver a consultarlas en otra sesión.
+La aplicación usa Next.js, React, TypeScript, Auth.js y MongoDB.
+
+- [Instalación desde cero](#instalación-desde-cero)
+- [Cuentas y datos de prueba](#cuentas-y-datos-de-prueba)
+- [Primer administrador y recuperación](#primer-administrador-y-recuperación)
+- [Publicación y diagnóstico en Vercel](#publicación-en-vercel)
+- [Despliegue HTTPS con Docker y Caddy](#despliegue-https)
+- [Verificación del acceso](#verificación-del-acceso)
+- [Guía técnica de persistencia y API](docs/persistence.md)
 
 ## Instalación desde cero
 
@@ -60,22 +70,84 @@ Con nvm, ejecuta `nvm install` y `nvm use`. Comprueba `node --version` y
 `npm --version` antes de ejecutar `npm ci`. El archivo de bloqueo se versiona.
 No utilices `--force` ni `--legacy-peer-deps`.
 
-## Primer administrador y recuperación
+## Cuentas y datos de prueba
 
-Crea primero una cuenta normal en `/register`. En el servidor autorizado,
-desde la carpeta del proyecto y con `.env.local` configurado, ejecuta:
+Usa estos ejemplos en local o en un entorno de pruebas con su propia base.
+`npm run db:prepare` prepara la base vacía. Crea cada cuenta desde
+`http://localhost:3000/register` o desde `/register` en el entorno elegido.
+Genera una contraseña distinta para cada cuenta con `openssl rand -hex 16`
+y guárdala en tu gestor de contraseñas. Después entra desde `/login`.
+
+| Correo de ejemplo | Nombre de ejemplo | Rol esperado | Uso |
+| --- | --- | --- | --- |
+| `diario@example.com` | Diario de prueba | `user` | Completar el recorrido y comprobar la persistencia |
+| `otra-cuenta@example.com` | Segunda cuenta | `user` | Confirmar que el diario propio empieza vacío |
+| `admin-pruebas@example.com` | Administración de prueba | `admin` tras la promoción | Comprobar el acceso administrativo por API |
+
+Las tres cuentas nacen con rol `user`. Para producción, usa un correo que
+controles y una contraseña exclusiva del entorno. Si ya usaste un correo de
+ejemplo en tu base de pruebas, inicia sesión con esa cuenta o elige otro correo.
+
+Con la primera cuenta puedes probar el diario con estas entradas:
+
+| Nombre | Fecha | Tipo | Reacción |
+| --- | --- | --- | --- |
+| Avena con pera | 2026-05-06 | Desayuno | Bien |
+| Ensalada de garbanzos | 2026-05-07 | Comida | Neutral |
+
+Aplica los filtros **Desayuno**, **Bien** y el intervalo del 6 al 6 de mayo
+de 2026. Debe aparecer solo la avena. Limpia los filtros, cambia el nombre a
+**Avena con pera y canela** y elimina la ensalada. Cierra sesión y vuelve a
+entrar. La avena debe conservar el nombre nuevo y la ensalada debe seguir
+ausente. Con la segunda cuenta, el diario debe estar vacío.
+
+Las pruebas automatizadas crean sus propias cuentas y bases temporales.
+Con MongoDB local en marcha, reproduce el registro, el acceso y la promoción:
 
 ```bash
-npm run users:promote -- --email <correo>
+npm run test:integration -- tests/integration/access-http.test.ts tests/integration/users-promote.test.ts
 ```
 
-El comando normaliza el correo, exige una cuenta existente y cambia únicamente
-su rol a `admin`. No crea cuentas ni contraseñas. Repetirlo es seguro y confirma
-la promoción sin mostrar credenciales. Utiliza `MONGODB_URI` y `MONGODB_DB`.
-La siguiente operación protegida utiliza el rol nuevo, sin exigir otro acceso.
-Si no queda ningún administrador, registra una cuenta normal y ejecuta el mismo
-comando para recuperar la administración. No existe una ruta HTTP de promoción
-local. Los administradores también conservan la gestión mediante las API.
+## Primer administrador y recuperación
+
+El rol `admin` existe. Una instalación nueva empieza sin cuentas y el
+repositorio no incluye un administrador ni una contraseña predeterminados.
+Las cuentas de una instalación existente dependen de su base de datos.
+
+Crea primero `admin-pruebas@example.com` en `/register` del entorno de
+pruebas. En un equipo autorizado para conectar con MongoDB, desde la raíz
+del proyecto, comprueba que `MONGODB_URI` y `MONGODB_DB` apuntan a esa base.
+Puedes cargarlas en la terminal o en `.env.local`. Ejecuta:
+
+```bash
+npm run users:promote -- --email admin-pruebas@example.com
+```
+
+Espera el mensaje `Cuenta promovida a admin.` y entra con la contraseña que
+elegiste al registrarla. El comando cambia solo el rol y puedes repetirlo.
+Si aparece `No existe una cuenta con ese correo.`, comprueba el correo y la
+base de destino. Para recuperar la administración, registra una cuenta que
+controles y ejecuta el mismo comando con su correo en la base correspondiente.
+
+La pantalla del diario sirve también para administradores. La gestión de cuentas
+está en la API. En la misma pestaña con sesión iniciada, abre `/api/auth/session`
+para comprobar que `user.role` es `admin`. `GET /api/users` devuelve el listado
+para un administrador y HTTP 403 para un usuario normal. Consulta la
+[matriz de permisos y errores](docs/persistence.md#api-de-cuentas).
+
+### Cambiar la contraseña de una cuenta
+
+La operación disponible es `PATCH /api/users/[id]` con
+`Content-Type: application/json` y el campo `password`. Una cuenta normal
+puede cambiar su propia contraseña. Un administrador puede cambiar la de
+cualquier cuenta. La petición usa una sesión activa y el mismo origen que
+la web. El identificador de tu cuenta está en `user.id` de
+`GET /api/auth/session`.
+
+Usa una contraseña nueva de al menos doce caracteres y como máximo 72 bytes
+UTF-8. Una respuesta HTTP 200 confirma el cambio e invalida las sesiones
+anteriores, incluida la actual. Vuelve a `/login` con la contraseña nueva.
+Mantén las contraseñas reales fuera del README y del historial de Git.
 
 ## Comandos
 
@@ -257,14 +329,41 @@ archivo en privado y elimínalo al terminar porque contiene las credenciales fic
 
 ### Aceptación en la URL pública
 
-1. Abre la URL de producción en una ventana privada. Crea una cuenta con datos
-   ficticios e inicia sesión desde `/login`.
-2. Añade dos comidas con tipos, reacciones y fechas distintos. Comprueba una
-   combinación de filtros que muestre solo una comida y limpia los filtros.
-3. Edita una comida y elimina la otra. Confirma ambos cambios en la lista.
+1. Abre [What Meal en Vercel](https://what-meal.vercel.app) en una ventana
+   privada. Crea una cuenta normal con un correo que controles y datos de
+   prueba, y abre `/login` con la contraseña elegida.
+2. Añade las dos entradas de [cuentas y datos de prueba](#cuentas-y-datos-de-prueba).
+   Comprueba que la combinación de filtros muestra solo una comida.
+3. Limpia los filtros, edita la avena y elimina la ensalada. Confirma ambos
+   cambios en la lista.
 4. Cierra sesión y abre `/meals`. Comprueba que vuelve a pedir autenticación.
 5. Inicia sesión de nuevo con la misma cuenta. Comprueba que la comida editada
    conserva sus cambios y que la eliminada sigue ausente.
+
+### Diagnóstico de registro y acceso en Vercel
+
+Comprueba estas rutas sin iniciar sesión. Usa el origen público configurado
+en `AUTH_URL`.
+
+```bash
+origin=https://what-meal.vercel.app
+for route in /register /api/auth/csrf /api/auth/session /api/meals; do
+  curl -q -sS -o /dev/null -w '%{http_code} %{url_effective}\n' "$origin$route"
+done
+```
+
+| Comprobación | Resultado esperado | Si falla |
+| --- | --- | --- |
+| Abrir `/register` | HTTP 200 | Revisa el dominio y el despliegue activo en Vercel |
+| Consultar `/api/auth/csrf` y `/api/auth/session` | HTTP 200 en ambas rutas | Revisa los registros de Production y la presencia y validez de `AUTH_SECRET` |
+| Consultar `/api/meals` sin sesión | HTTP 401 | Si devuelve 503, revisa los registros de autenticación y persistencia antes de atribuirlo a MongoDB |
+| Registrar una cuenta nueva | Confirmación en `/login` | Si llegas al límite de registro, espera el tiempo indicado en `Retry-After` |
+| Registrar o guardar con autenticación disponible | Cuenta o comida guardada | Si falla la escritura, revisa `AUTH_URL`, el origen de la petición y la conectividad y preparación de MongoDB |
+
+En Vercel, abre el proyecto y consulta **Logs** en **Production** mientras
+repites la petición. Si corriges una variable en **Settings → Environment
+Variables**, despliega de nuevo en Production y repite las comprobaciones
+antes de probar con la cuenta nueva.
 
 ## Despliegue HTTPS
 
