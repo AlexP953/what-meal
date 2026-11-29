@@ -1,3 +1,6 @@
+include:
+  - ./deploy/mongo-diagnostics.compose.yml
+
 services:
   mongo:
     image: mongo:8.0.38@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
@@ -6,7 +9,9 @@ services:
       - "127.0.0.1:${MONGODB_PORT:-27017}:27017"
     volumes:
       - mongo-data:/data/db
-      - ./deploy/mongod.yml:/etc/whatmeal-mongod.yml:ro
+    configs:
+      - source: mongo_diagnostics
+        target: /etc/whatmeal-mongod.yml
     healthcheck:
       test: ["CMD", "mongosh", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"]
       interval: 2s

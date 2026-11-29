@@ -1,5 +1,8 @@
 name: whatmeal-deploy
 
+include:
+  - ./deploy/mongo-diagnostics.compose.yml
+
 x-mongo-image: &mongo-image mongo:8.0.38@sha256:479e85ced54ffb8a40dade1dcde2da2a9ae858515b9415e9cc54bfb8f0575d01
 
 x-whatmeal-runtime: &whatmeal-runtime
@@ -18,7 +21,9 @@ services:
     command: ["mongod", "--auth", "--config", "/etc/whatmeal-mongod.yml"]
     volumes:
       - mongo-data:/data/db
-      - ./deploy/mongod.yml:/etc/whatmeal-mongod.yml:ro
+    configs:
+      - source: mongo_diagnostics
+        target: /etc/whatmeal-mongod.yml
     networks: [database]
     healthcheck:
       test: ["CMD", "mongosh", "--host", "mongo", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"]
@@ -37,6 +42,7 @@ services:
       - mongo_backup_password
     volumes:
       - ./deploy/provision-mongo.js:/opt/deploy/provision-mongo.js:ro
+      - ./deploy/verify-mongo-diagnostics.js:/opt/deploy/verify-mongo-diagnostics.js:ro
     network_mode: service:mongo
     depends_on:
       mongo:

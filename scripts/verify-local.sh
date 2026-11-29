@@ -52,8 +52,6 @@ mkdir "$scratch/app"
 # Copy versioned working files only. New files must be staged before verification.
 git -C "$source_root" ls-files --cached -z |
   tar -C "$source_root" --null -T - -cf - | tar -C "$scratch/app" -xf -
-# The MongoDB user inside the container must be able to read this bind mount.
-chmod 0644 "$scratch/app/deploy/mongod.yml"
 cd "$scratch/app"
 cp package-lock.json "$scratch/lockfile.snapshot"
 unset NODE_ENV
