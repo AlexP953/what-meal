@@ -193,6 +193,70 @@ incluyen. La revisión de accesibilidad continúa siendo una comprobación de in
 Solo se excluyen archivos generados. No se admiten advertencias de lint.
 [Configuración oficial](https://nextjs.org/docs/app/api-reference/config/eslint#using-the-plugin-directly).
 
+## Publicación en Vercel
+
+Importa el repositorio en Vercel con el preset **Next.js** y selecciona la rama
+de producción en la configuración del proyecto. `package.json` selecciona
+Node.js 24.x para Vercel. CI usa el parche exacto de `.nvmrc`.
+[Versiones de Node.js en Vercel](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions).
+
+En **Settings → Environment Variables**, configura cada entorno por separado.
+
+| Variable | Production | Preview |
+| --- | --- | --- |
+| `AUTH_URL` | Origen HTTPS del dominio público de producción | Origen HTTPS estable de la rama de pruebas |
+| `AUTH_SECRET` | Secreto propio de producción | Secreto distinto para pruebas |
+| `MONGODB_URI` | Conexión privada a MongoDB persistente, accesible desde Vercel | Conexión privada con acceso exclusivo a la base de pruebas |
+| `MONGODB_DB` | Nombre de la base de producción | Nombre de una base aislada con datos ficticios |
+| `NEXT_PUBLIC_NOTIFICATIONS_ENABLED` | `false` | `false` |
+
+Usa el mismo origen para abrir la web, iniciar sesión y guardar comidas.
+`AUTH_URL` incluye el esquema y el dominio, por ejemplo
+`https://comidas.example.com`, sin ruta ni barra final. Para Preview, limita
+las variables a la rama probada y usa su URL de rama o un dominio asignado a ella.
+Para desarrollo local, guarda los valores de `.env.example` en `.env.local` y
+genera un secreto local. Los cambios de variables se aplican al siguiente
+despliegue de cada entorno.
+[Entornos de Vercel](https://vercel.com/docs/deployments/environments).
+
+Antes de probar cada entorno, ejecuta `npm ci` en un equipo autorizado para
+conectar con su MongoDB. Carga `MONGODB_URI` y `MONGODB_DB` de ese entorno en la
+sesión de terminal y ejecuta `npm run db:prepare`. Comprueba que imprime
+`Database prepared.`. Puedes repetirlo para crear índices ausentes y conservar
+los documentos existentes. Comprueba que el proveedor de MongoDB permite las
+conexiones de Vercel y conserva la misma base al volver a desplegar.
+
+### Prueba HTTPS en un entorno desechable
+
+Asigna a `AUTH_URL` el origen HTTPS del entorno desechable accesible desde
+la terminal. Desde la raíz del repositorio, con las dependencias instaladas:
+
+```bash
+scratch=$(mktemp -d)
+node --import tsx scripts/deployment-diary-probe.ts --disposable seed "$AUTH_URL" "$scratch/diary.json"
+node --import tsx scripts/deployment-diary-probe.ts --disposable read "$AUTH_URL" "$scratch/diary.json"
+```
+
+`seed` registra una cuenta normal, crea dos comidas ficticias, comprueba los
+filtros, edita una y borra la otra. `read` inicia una sesión nueva y verifica la
+edición guardada y la ausencia de la comida eliminada. Ambos modos comprueban
+la cookie segura y el acceso tras cerrar sesión. Para probar persistencia
+entre despliegues, ejecuta `seed` antes de actualizar y `read` después con la
+misma base y el mismo archivo. Cada modo imprime `Deployment diary probe <modo> passed.`.
+Genera el archivo con la versión actual de la prueba. Guárdalo en privado y
+elimínalo al terminar porque contiene las credenciales ficticias.
+
+### Aceptación en la URL pública
+
+1. Abre la URL de producción en una ventana privada. Crea una cuenta con datos
+   ficticios e inicia sesión desde `/login`.
+2. Añade dos comidas con tipos, reacciones y fechas distintos. Comprueba una
+   combinación de filtros que muestre solo una comida y limpia los filtros.
+3. Edita una comida y elimina la otra. Confirma ambos cambios en la lista.
+4. Cierra sesión y abre `/meals`. Comprueba que vuelve a pedir autenticación.
+5. Inicia sesión de nuevo con la misma cuenta. Comprueba que la comida editada
+   conserva sus cambios y que la eliminada sigue ausente.
+
 ## Despliegue HTTPS
 
 En un servidor Linux con Docker Engine y Compose 2.24 o posterior, usa un
@@ -289,7 +353,7 @@ node --import tsx scripts/deployment-diary-probe.ts --disposable seed "$AUTH_URL
 node --import tsx scripts/deployment-diary-probe.ts --disposable read "$AUTH_URL" "$scratch/diary.json"
 ```
 
-La prueba crea una cuenta y una comida ficticias. Conserva el archivo privado
+La prueba crea una cuenta y dos comidas ficticias. Conserva el archivo privado
 si vas a comparar el diario tras una actualización o restauración. El archivo
 contiene las credenciales de la cuenta ficticia y los datos esperados. Elimínalo
 cuando termines y registra solo el resultado de las comprobaciones.
