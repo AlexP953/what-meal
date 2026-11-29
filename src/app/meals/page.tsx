@@ -366,6 +366,9 @@ function AccountMeals({ session, resume, captureRef, onSignOut }: {
             </button>
             {menuOpen && (
               <div id="diary-account-actions" className="diary-account-actions">
+                {session.role === "admin" && (
+                  <Link href="/admin/cuentas" prefetch={false} className="app-link">Consultar cuentas</Link>
+                )}
                 {notificationsEnabled && <EnableNotifications userId={userId} onDone={() => {
                   setMenuOpen(false);
                   menuButton.current?.focus();

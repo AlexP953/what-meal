@@ -77,6 +77,19 @@ Si no queda ningún administrador, registra una cuenta normal y ejecuta el mismo
 comando para recuperar la administración. No existe una ruta HTTP de promoción
 local. Los administradores también conservan la gestión mediante las API.
 
+## Consultar cuentas
+
+Abre el menú de cuenta del diario y selecciona **Consultar cuentas**. El enlace
+aparece cuando el servidor confirma tu rol de administrador. Busca por nombre o
+correo para ver hasta 25 coincidencias por página. El panel es de solo lectura
+y muestra nombre, correo, rol y fecha de alta.
+
+Antes de habilitar el panel con datos reales, el responsable del tratamiento
+debe confirmar la normativa aplicable, la base jurídica y si corresponde
+actualizar el aviso de privacidad. Aplica la
+[configuración de diagnóstico de MongoDB](docs/persistence.md#diagnóstico-de-mongodb)
+para mantener los términos de búsqueda fuera de los registros.
+
 ## Comandos
 
 - `npm run dev`: desarrollo.
