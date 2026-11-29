@@ -229,7 +229,14 @@ conexiones de Vercel y conserva la misma base al volver a desplegar.
 ### Prueba HTTPS en un entorno desechable
 
 Asigna a `AUTH_URL` el origen HTTPS del entorno desechable accesible desde
-la terminal. Desde la raíz del repositorio, con las dependencias instaladas:
+la terminal. Ejecuta `curl -q -sS -i "$AUTH_URL/api/meals"` sin cookies.
+HTTP 401 con el código JSON `UNAUTHORIZED` confirma que la petición llega a
+What Meal y que el diario pide autenticación. Si recibes una redirección o
+una página de acceso de Vercel, usa otro origen de ensayo accesible desde
+la terminal.
+[Protección de despliegues en Vercel](https://vercel.com/docs/deployment-protection).
+
+Desde la raíz del repositorio, con las dependencias instaladas:
 
 ```bash
 scratch=$(mktemp -d)
@@ -243,8 +250,10 @@ edición guardada y la ausencia de la comida eliminada. Ambos modos comprueban
 la cookie segura y el acceso tras cerrar sesión. Para probar persistencia
 entre despliegues, ejecuta `seed` antes de actualizar y `read` después con la
 misma base y el mismo archivo. Cada modo imprime `Deployment diary probe <modo> passed.`.
-Genera el archivo con la versión actual de la prueba. Guárdalo en privado y
-elimínalo al terminar porque contiene las credenciales ficticias.
+`read` también admite archivos anteriores sin versión. Si el archivo carece
+de `deletedId`, comprueba que la comida registrada sigue guardada. Para
+verificar también el borrado, genera un archivo nuevo con `seed`. Guarda el
+archivo en privado y elimínalo al terminar porque contiene las credenciales ficticias.
 
 ### Aceptación en la URL pública
 

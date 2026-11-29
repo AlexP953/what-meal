@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
+import { z } from "zod";
+import { addMealSchema } from "../src/lib/validations";
 import { authClient } from "../tests/helpers/app";
 import type { ListedMeal, PublicMeal } from "../src/shared/meal";
 
@@ -9,7 +11,24 @@ const removable = { name: "Deployment test meal to remove", type: "dinner", date
 const changes = { name: "Updated deployment test meal", reaction: "neutral", notes: "Persistence check" };
 const collection = "/api/meals";
 
-type Snapshot = { email: string; password: string; meal: PublicMeal; deletedId: string };
+const objectId = z.string().regex(/^[a-f0-9]{24}$/);
+const snapshotSchema = z.object({
+  version: z.literal(2).optional(),
+  email: z.string().min(1),
+  password: z.string().min(1),
+  meal: z.looseObject({
+    ...addMealSchema.shape,
+    name: z.string().min(1),
+    _id: objectId,
+    id: objectId,
+    userId: objectId,
+    createdAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime(),
+  }),
+  deletedId: objectId.optional(),
+}).refine(({ version, meal, deletedId }) =>
+  (version === undefined || deletedId !== undefined) && meal.id !== deletedId,
+);
 
 async function json<T>(response: Response, status: number): Promise<T> {
   assert.equal(response.status, status);
@@ -25,8 +44,7 @@ async function main() {
     throw new Error("Use --disposable seed|read https://host snapshot.json with certificate validation enabled.");
   }
 
-  const expected = mode === "read" ? JSON.parse(await readFile(snapshot, "utf8")) as Snapshot : undefined;
-  if (mode === "read") assert.ok(expected?.email && expected.password && expected.meal?.id && expected.deletedId);
+  const expected = mode === "read" ? snapshotSchema.parse(JSON.parse(await readFile(snapshot, "utf8"))) : undefined;
   const email = expected?.email ?? `deployment-probe-${randomUUID()}@example.com`;
   const password = expected?.password ?? randomBytes(32).toString("hex");
   const client = authClient(url.origin);
@@ -58,7 +76,7 @@ async function main() {
   });
   const list = async (query = "") => json<ListedMeal[]>(await client.request(collection + query), 200);
   let id: string;
-  let deletedId: string;
+  let deletedId: string | undefined;
   if (expected) {
     id = expected.meal.id;
     deletedId = expected.deletedId;
@@ -95,16 +113,23 @@ async function main() {
 
   const { meal } = await json<{ meal: PublicMeal }>(await client.request(`${collection}/${id}`), 200);
   const meals = await list();
-  assert.deepEqual(meals.map(item => [item.id, item.user, item.name, item.reaction]), [
-    [id, session.user.id, changes.name, changes.reaction],
-  ]);
   assert.equal(meal.userId, session.user.id);
-  for (const [key, value] of Object.entries({ ...fixture, ...changes })) {
-    assert.equal(meal[key as keyof PublicMeal], value);
+  if (expected) {
+    assert.deepEqual(meal, expected.meal);
+  } else {
+    for (const [key, value] of Object.entries({ ...fixture, ...changes })) {
+      assert.equal(meal[key as keyof PublicMeal], value);
+    }
   }
-  const missing = await json<{ code: string }>(await client.request(`${collection}/${deletedId}`), 404);
-  assert.equal(missing.code, "MEAL_NOT_FOUND");
-  if (expected) assert.deepEqual(meal, expected.meal);
+  if (deletedId) {
+    assert.deepEqual(meals.map(item => [item.id, item.user, item.name, item.reaction]), [
+      [id, session.user.id, meal.name, meal.reaction],
+    ]);
+    const missing = await json<{ code: string }>(await client.request(`${collection}/${deletedId}`), 404);
+    assert.equal(missing.code, "MEAL_NOT_FOUND");
+  } else {
+    assert.ok(meals.some(item => item.id === id && item.user === session.user.id));
+  }
 
   assert.equal((await client.signOut()).status, 200);
   assert.equal(await json(await client.request("/api/auth/session"), 200), null);
@@ -115,7 +140,7 @@ async function main() {
   assert.equal(new URL(diary.headers.get("location") ?? "", url.origin).href, url.origin + "/login");
 
   if (mode === "seed") {
-    const saved: Snapshot = { email, password, meal, deletedId };
+    const saved = snapshotSchema.parse({ version: 2, email, password, meal, deletedId });
     await writeFile(snapshot, JSON.stringify(saved), { mode: 0o600, flag: "wx" });
   }
   console.log(`Deployment diary probe ${mode} passed.`);
