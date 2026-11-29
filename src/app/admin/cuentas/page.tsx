@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { isAdmin, requireSession } from "@/lib/authz";
 import AccessScreen from "../../components/AccessScreen";
 import AccountSearch from "./AccountSearch";
+
+export const metadata: Metadata = { title: "Consultar cuentas | WhatMeal" };
 
 export default async function AdminAccountsPage() {
   const { session, error } = await requireSession();

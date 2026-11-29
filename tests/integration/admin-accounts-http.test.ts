@@ -46,6 +46,7 @@ it("guards direct navigation and renders an initially empty panel for a verified
   const page = await operator.request(panel);
   expect(page.status).toBe(200);
   const html = await page.text();
+  expect(html).toContain("<title>Consultar cuentas | WhatMeal</title>");
   expect(html).toContain("Introduce un nombre o correo");
   expect(html).not.toMatch(/regular@example\.test|admin@example\.test/);
 
