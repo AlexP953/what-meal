@@ -15,9 +15,10 @@ x-whatmeal-runtime: &whatmeal-runtime
 services:
   mongo:
     image: *mongo-image
-    command: ["mongod", "--auth"]
+    command: ["mongod", "--auth", "--config", "/etc/whatmeal-mongod.yml"]
     volumes:
       - mongo-data:/data/db
+      - ./deploy/mongod.yml:/etc/whatmeal-mongod.yml:ro
     networks: [database]
     healthcheck:
       test: ["CMD", "mongosh", "--host", "mongo", "--quiet", "--eval", "quit(db.adminCommand({ping: 1}).ok ? 0 : 1)"]

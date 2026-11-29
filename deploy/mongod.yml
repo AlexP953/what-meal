@@ -1,0 +1,8 @@
+operationProfiling:
+  mode: "off"
+  # A filter replaces MongoDB's default slow-operation threshold.
+  filter: '{
+    "millis": {"$gt": 100},
+    "command.comment": {"$ne": "whatmeal-admin-account-search"},
+    "originatingCommand.comment": {"$ne": "whatmeal-admin-account-search"}
+  }'
