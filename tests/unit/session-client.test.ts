@@ -29,8 +29,21 @@ it("distinguishes temporary session verification failure from an absent cookie",
   await expect(readSession(signal)).resolves.toEqual({ status: "absent" });
   await expect(readSession(signal)).resolves.toEqual({ status: "unavailable" });
   await expect(readSession(signal)).resolves.toEqual({
-    status: "verified", userId: "account-1", expiresAt: Date.parse("2099-01-01T00:00:00Z"),
+    status: "verified", userId: "account-1", role: "user", expiresAt: Date.parse("2099-01-01T00:00:00Z"),
   });
+});
+
+it("reads the current role on each verification without discarding the same signed session", async () => {
+  const expires = "2099-01-01T00:00:00Z";
+  vi.stubGlobal("fetch", vi.fn()
+    .mockResolvedValueOnce(Response.json({ user: { id: "account-1", role: "admin" }, expires }))
+    .mockResolvedValueOnce(Response.json({ user: { id: "account-1", role: "user" }, expires })));
+  const previous = await readSession();
+  const next = await readSession();
+  expect(previous).toMatchObject({ status: "verified", role: "admin" });
+  expect(next).toMatchObject({ status: "verified", role: "user" });
+  if (previous.status !== "verified" || next.status !== "verified") throw new Error("Expected verified sessions");
+  expect(sameSession(previous, next)).toBe(true);
 });
 
 it("waits for the diary to release its lock before posting a cookie change", async () => {
@@ -92,7 +105,7 @@ it("keeps new diary verifications queued until the authentication request settle
 });
 
 it("restores a draft only for the same account and the same signed session", () => {
-  const original = { status: "verified", userId: "account-1", expiresAt: 1 } as const;
+  const original = { status: "verified", userId: "account-1", role: "user", expiresAt: 1 } as const;
   expect(sameSession(original, { ...original })).toBe(true);
   expect(sameSession(original, { ...original, userId: "account-2" })).toBe(false);
   expect(sameSession(original, { ...original, expiresAt: 2 })).toBe(false);

@@ -410,6 +410,32 @@ interrupción deja recursos sin el marcador, consulta el proyecto indicado en
 
 ### Diagnóstico de MongoDB
 
+Ambos archivos Compose incluyen `deploy/mongo-diagnostics.compose.yml`.
+Compose entrega la configuración a MongoDB con permisos de lectura dentro
+del contenedor, incluso si los archivos del checkout son privados. El
+perfilador queda desactivado. El filtro registra operaciones de más de 100 ms
+y excluye las búsquedas de cuentas marcadas con `whatmeal-admin-account-search`,
+incluidas las continuaciones de cursor que conservan el comentario original.
+
+Aplica el mismo filtro antes de usar el panel con datos reales si gestionas
+MongoDB fuera de Compose. En el archivo de MongoDB escribe un solo `$` en
+cada operador que Compose representa con `$$`. Mantén desactivados el
+perfilador y los registros de depuración de comandos. Desactiva la captura de
+cuerpos HTTP de esta ruta en el proxy, la aplicación y la analítica. Verifica con datos sintéticos que los términos
+queden fuera de los registros de consultas lentas y que otras consultas lentas
+sigan apareciendo.
+
+[Filtro de diagnóstico de MongoDB](https://www.mongodb.com/docs/v8.0/reference/configuration-options/#mongodb-setting-operationProfiling.filter).
+
+En una actualización, sigue el [procedimiento de despliegue](../README.md#actualización-y-recuperación)
+para recrear el contenedor y verificar el filtro antes de arrancar What Meal.
+La comprobación autentica con el secreto de administración existente y
+reduce el umbral solo en una base de prueba. Ejecuta consultas sintéticas
+sin guardar documentos y comprueba que el registro omita la consulta
+marcada y conserve la otra. Si falla, comprueba el estado de MongoDB, la
+revisión y el secreto configurado para el proyecto. Repite la comprobación
+hasta que aparezca `MongoDB account search diagnostics verified.`.
+
 Desde la revisión desplegada, exporta el mismo `AUTH_URL` y
 `WHATMEAL_SECRETS_DIR` de la instalación y usa su nombre de proyecto. Ejecuta
 la comprobación incluso cuando Next.js esté detenido. El contenedor temporal
