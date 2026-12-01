@@ -222,6 +222,43 @@ Las tres rutas de notificaciones responden `503` con
 `{"code":"NOTIFICATIONS_DISABLED"}` mientras la capacidad está desactivada.
 No conectan MongoDB ni inicializan Firebase Admin en ese estado.
 
+## Recuperación de contraseña
+
+Desde el acceso, **¿Olvidaste tu contraseña?** abre el formulario de recuperación.
+El enlace recibido por correo caduca a los 30 minutos. Al guardar una contraseña
+nueva, WhatMeal invalida los enlaces pendientes y las sesiones anteriores de la cuenta.
+El titular puede volver a entrar desde `/login`.
+
+Configura el envío en el entorno privado de la aplicación con un servidor SMTP
+autorizado. Usa el origen público HTTPS de WhatMeal en `AUTH_URL`.
+
+| Variable | Valor |
+| --- | --- |
+| `PASSWORD_RESET_FROM` | Dirección de remitente autorizada por el servidor SMTP |
+| `PASSWORD_RESET_SMTP_HOST` | Nombre o dirección IPv4 del servidor SMTP |
+| `PASSWORD_RESET_SMTP_PORT` | 587 por defecto con STARTTLS obligatorio. Usa 465 para TLS directo |
+| `PASSWORD_RESET_SMTP_USER` | Usuario SMTP si el servidor exige autenticación |
+| `PASSWORD_RESET_SMTP_PASSWORD` | Secreto SMTP que acompaña al usuario |
+
+El proceso de WhatMeal necesita acceso de red al servidor SMTP y verifica su
+certificado. La configuración de red de `compose.deploy.yml` usa redes internas
+para la aplicación. Habilitar correo en ese despliegue requiere proporcionar las
+variables al contenedor y habilitar una ruta hacia el servidor SMTP autorizado.
+
+Para desactivar los envíos, deja vacías las cinco variables `PASSWORD_RESET_*`.
+Los enlaces ya emitidos funcionan hasta su caducidad o canje. Si la configuración
+está incompleta o falla la entrega, la solicitud conserva su confirmación genérica
+y el servidor registra un aviso sin datos del correo. El titular puede solicitar
+otro enlace mientras tenga cuota.
+
+Las pruebas usan OpenSSL para generar un certificado temporal y un receptor SMTP
+en `127.0.0.1` que captura y rechaza mensajes de prueba. Ejecuta
+`npm test -- tests/unit/password-reset-mail.test.ts tests/unit/config.test.ts`
+para verificar el transporte. Con MongoDB de pruebas, ejecuta
+`npm run test:integration -- tests/integration/password-reset-request.test.ts tests/integration/password-reset-confirm.test.ts`
+para comprobar la solicitud y el canje sin envíos reales.
+Consulta [el contrato de recuperación](docs/persistence.md#recuperación-de-contraseña) para ver la cuota y los errores.
+
 ## Compatibilidad
 
 Next.js 16.4.6 utiliza React 19.3.1. Se conserva Auth.js 5.0.0-beta.32

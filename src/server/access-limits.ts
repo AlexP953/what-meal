@@ -3,14 +3,18 @@ import { createHmac, randomUUID } from "node:crypto";
 import { getAuthConfig } from "@/server/config";
 import { dbConnect } from "@/server/persistence/connection";
 
-type Kind = "registration" | "login";
+type Kind = "registration" | "login" | "password-reset";
 type Event = { id: string; at: Date; until: Date; pending: boolean };
 type Bucket = { _id: string; events: Event[]; expiresAt: Date; observedAt?: Date };
 export type AccessReservation = { key: string; id: string; allowed: boolean; retryAfter: number };
-const policies = { registration: { count: 20, window: 3600000 }, login: { count: 10, window: 900000 } };
+const policies = {
+  registration: { count: 20, window: 3_600_000 },
+  login: { count: 10, window: 900_000 },
+  "password-reset": { count: 3, window: 3_600_000 },
+};
 
 export function accessLimitKey(kind: Kind, email = ""): string {
-  return kind === "registration" ? "registration:shared" : `login:${createHmac("sha256", getAuthConfig().secret).update(email.trim().toLowerCase()).digest("hex")}`;
+  return kind === "registration" ? "registration:shared" : `${kind}:${createHmac("sha256", getAuthConfig().secret).update(email.trim().toLowerCase()).digest("hex")}`;
 }
 
 async function buckets() {

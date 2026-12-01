@@ -59,6 +59,7 @@ export default function LoginForm({ registered = false }: { registered?: boolean
       </form>
       <p role="status" className="sr-only">{loading ? "Iniciando sesión…" : ""}</p>
       {error && <p id="login-error" role="alert" className="app-feedback app-error mt-3">{error}</p>}
+      <p className="mt-3 text-sm"><Link href="/forgot-password" className="app-link">¿Olvidaste tu contraseña?</Link></p>
       <p className="mt-3 text-sm"><Link href="/register" className="app-link">Crear una cuenta</Link></p>
     </AccessScreen>
   );

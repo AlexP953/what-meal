@@ -179,6 +179,55 @@ Auth.js conserva su transporte `{url}` para `signIn`, incluso con 429 y
 además de Secure con HTTPS. Las rutas de notificaciones deshabilitadas conservan
 su excepción 503 `{code:"NOTIFICATIONS_DISABLED"}` sin MongoDB ni Firebase.
 
+## Recuperación de contraseña
+
+Las dos rutas aceptan JSON sin sesión y verifican el origen con la política de
+mutaciones de cuentas. Los errores siguen el formato `{error,code}`.
+
+| Ruta | Cuerpo | Respuesta correcta |
+| --- | --- | --- |
+| `POST /api/password-reset/request` | `{email}` | `202` con `{message}` genérico para cualquier correo admitido |
+| `POST /api/password-reset/confirm` | `{token,password}` | `200` con `{message}` y sin cookie de sesión |
+
+La solicitud usa las reglas de registro para validar y normalizar el correo.
+Admite tres solicitudes por correo normalizado en una ventana móvil de 60
+minutos, con una cuota independiente de la de acceso. Una solicitud admitida
+consume cuota aunque el correo no exista, la entrega falle o SMTP esté desactivado.
+El servidor reserva la cuota en MongoDB antes de responder, y después busca la
+cuenta y programa el envío. Un intento bloqueado o rechazado por SMTP conserva
+los enlaces vigentes que el titular ya recibió.
+
+| Estado | Código | Cuándo se devuelve |
+| --- | --- | --- |
+| 400 | `INVALID_INPUT` | Correo no válido, contraseña nueva fuera de las reglas de registro o igual a la actual |
+| 400 | `INVALID_RESET_TOKEN` | Token ausente, inválido, caducado o consumido |
+| 403 | `FORBIDDEN_ORIGIN` | Origen de la mutación no permitido |
+| 429 | `RATE_LIMITED` | Cuota de solicitudes agotada o canje en curso para la cuenta, con `Retry-After` en segundos |
+| 503 | `PERSISTENCE_UNAVAILABLE` | Persistencia no disponible |
+| 500 | `INTERNAL_ERROR` | Error inesperado |
+
+Cada enlace usa el origen HTTPS de `AUTH_URL` y lleva su token en un fragmento
+de `/reset-password`. Abrirlo no cambia el estado de la cuenta. El formulario
+retira el fragmento, conserva el token en memoria y lo envía en el cuerpo del
+canje. Un error de contraseña mantiene el enlace utilizable.
+
+Antes de calcular bcrypt, el canje reserva el trabajo para una sola solicitud
+por cuenta durante un máximo de 60 segundos. Si la cuenta tiene otro canje en
+curso, el formulario conserva el enlace y permite reintentar. MongoDB verifica
+que la reserva siga vigente y pertenezca a la solicitud al guardar el cambio.
+
+El documento de cuenta guarda un verificador SHA-256 del secreto aleatorio y
+la caducidad. MongoDB comprueba que el enlace tenga menos de 30 minutos al
+aplicar el cambio. Una sola escritura sustituye el hash de contraseña, elimina
+todos los verificadores de la cuenta e incrementa `authVersion`. Las sesiones
+anteriores pierden acceso en su próxima comprobación, incluidas las de cuentas
+creadas sin `authVersion`. Los cambios de correo o contraseña eliminan los
+verificadores pendientes y bloquean emisiones con datos de cuenta anteriores.
+Eliminar la cuenta inutiliza sus enlaces, aunque se vuelva a registrar el correo.
+
+Consulta [la configuración de recuperación](../README.md#recuperación-de-contraseña)
+para configurar SMTP, desactivar los envíos o ejecutar las pruebas locales.
+
 ## Pruebas de identidad y acceso
 
 | Requisitos | Pruebas |
