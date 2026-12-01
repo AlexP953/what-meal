@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
 import Link from "next/link";
 import { flushSync } from "react-dom";
 import MealFormDialog from "./MealFormDialog";
@@ -29,11 +29,16 @@ type DiaryResume = {
   draft?: DiaryDraft;
 };
 type SessionDiary = { session: VerifiedSession; resume: DiaryResume };
+type DeletionFailure = { error: DeletionError; recheckRequested?: boolean };
 
 const deletionErrors: Record<DeletionError, string> = {
   rejected: "No se pudo eliminar tu cuenta.",
-  uncertain: "No se pudo confirmar la baja. Comprueba tu sesión.",
+  uncertain: "No se pudo confirmar la baja.",
 };
+
+function focusRecoveryNotice(notice: HTMLParagraphElement | null) {
+  notice?.focus();
+}
 
 export default function MealsPage() {
   const [{ session, resume, deletionConfirmed }, setView] = useState<{
@@ -47,7 +52,7 @@ export default function MealsPage() {
   const pendingDeletion = useRef<{ lifetime: AbortSignal; result: Promise<DeletionResult> }>(undefined);
   const deletedAccount = useRef<string>(undefined);
   const [deletingAccount, setDeletingAccount] = useState(false);
-  const [deletionFailure, setDeletionFailure] = useState<{ session: VerifiedSession; error: DeletionError }>();
+  const [deletionFailure, setDeletionFailure] = useState<DeletionFailure & { session: VerifiedSession }>();
 
   const finishAccountDeletion = useCallback((lifetime: AbortController, discardDiary?: () => void) => {
     deletedAccount.current = undefined;
@@ -194,7 +199,21 @@ export default function MealsPage() {
     }
   }
 
-  if (!session) return <main className="app-surface p-6"><p role="status">Comprobando sesión…</p></main>;
+  function recheckSession() {
+    saved.current = committedView.current?.() ?? saved.current;
+    diaryLifetime.current?.abort();
+    setDeletionFailure(current => current && { ...current, recheckRequested: true });
+    setView({});
+    setAttempt(value => value + 1);
+  }
+
+  const noticeRef = deletionFailure?.recheckRequested ? focusRecoveryNotice : undefined;
+  if (!session) return (
+    <main className="app-surface p-6">
+      <p role="status" ref={noticeRef} tabIndex={noticeRef ? -1 : undefined}>Comprobando sesión…</p>
+      {deletionFailure && <p className="app-feedback app-error mt-4">{deletionErrors[deletionFailure.error]}</p>}
+    </main>
+  );
   if (session.status === "unsupported") return (
     <AccessScreen title="Diario de comidas" description="Abre el diario con un navegador compatible con Web Locks.">
       <p role="alert" className="app-feedback app-error mt-4">Usa Chrome en HTTPS o en localhost para proteger los cambios de sesión entre pestañas.</p>
@@ -202,12 +221,10 @@ export default function MealsPage() {
   );
   if (session.status === "unavailable") return <SessionUnavailable
     notice={deletionConfirmed ? "La baja se completó." : deletionFailure && deletionErrors[deletionFailure.error]}
-    retry={() => {
-      setView({});
-      setAttempt(value => value + 1);
-    }}
+    noticeRef={noticeRef}
+    retry={recheckSession}
   />;
-  if (session.status !== "verified") return <SessionLost deletionError={deletionFailure?.error} />;
+  if (session.status !== "verified") return <SessionLost deletionError={deletionFailure?.error} noticeRef={noticeRef} />;
   return <AccountMeals
     key={`${session.userId}:${session.expiresAt}`}
     session={session}
@@ -215,16 +232,19 @@ export default function MealsPage() {
     captureRef={committedView}
     onSignOut={() => diaryLifetime.current?.abort()}
     onDeleteAccount={deleteAccount}
+    onCheckSession={recheckSession}
     deletingAccount={deletingAccount}
-    deletionError={deletionFailure && sameSession(deletionFailure.session, session) ? deletionFailure.error : undefined}
+    deletionFailure={deletionFailure && sameSession(deletionFailure.session, session) ? deletionFailure : undefined}
     clearDeletionError={() => setDeletionFailure(undefined)}
   />;
 }
 
-function SessionLost({ deletionError }: { deletionError?: DeletionError }) {
+function SessionLost({ deletionError, noticeRef }: { deletionError?: DeletionError; noticeRef?: Ref<HTMLParagraphElement> }) {
   return (
     <AccessScreen title="Diario de comidas" description="Vuelve a iniciar sesión para ver tus comidas.">
-      <p role="alert" className="app-feedback app-error mt-4">{deletionError && `${deletionErrors[deletionError]} `}La sesión ya no está disponible.</p>
+      <p role="alert" ref={noticeRef} tabIndex={noticeRef ? -1 : undefined} className="app-feedback app-error mt-4">
+        {deletionError && `${deletionErrors[deletionError]} `}La sesión ya no está disponible.
+      </p>
       <div className="mt-3 flex flex-wrap gap-x-4">
         <Link href="/login" className="app-link">Iniciar sesión</Link>
         <form action="/meals">
@@ -235,14 +255,15 @@ function SessionLost({ deletionError }: { deletionError?: DeletionError }) {
   );
 }
 
-function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount, deletingAccount, deletionError, clearDeletionError }: {
+function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount, onCheckSession, deletingAccount, deletionFailure, clearDeletionError }: {
   session: VerifiedSession;
   resume?: DiaryResume;
   captureRef: RefObject<(() => SessionDiary) | null>;
   onSignOut: () => void;
   onDeleteAccount: (session: VerifiedSession, discardDiary: () => void) => Promise<void>;
+  onCheckSession: () => void;
   deletingAccount: boolean;
-  deletionError?: DeletionError;
+  deletionFailure?: DeletionFailure;
   clearDeletionError: () => void;
 }) {
   const { userId, expiresAt } = session;
@@ -285,6 +306,14 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountConfirmation, setAccountConfirmation] = useState(false);
+  const deletionError = deletionFailure?.error;
+  const showAccountConfirmation = accountConfirmation || Boolean(deletionFailure && !deletionFailure.recheckRequested);
+  const deletionErrorAction = useRef<HTMLButtonElement>(null);
+
+  useLayoutEffect(() => {
+    if (showAccountConfirmation && deletionError) deletionErrorAction.current?.focus();
+  }, [showAccountConfirmation, deletionError]);
+
   function closeAccountConfirmation() {
     clearDeletionError();
     setAccountConfirmation(false);
@@ -458,6 +487,7 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
                 <button type="button" className="app-link" disabled={deletingAccount} onClick={() => {
                   menuButton.current?.focus();
                   setMenuOpen(false);
+                  clearDeletionError();
                   setAccountConfirmation(true);
                 }}>Eliminar mi cuenta</button>
               </div>
@@ -502,6 +532,11 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
         <div role="status">
           {confirmation && <p key={confirmation.id} className="app-feedback mt-4">{confirmation.message}</p>}
         </div>
+        {!showAccountConfirmation && deletionError && (
+          <p role="alert" ref={focusRecoveryNotice} tabIndex={-1} className="app-feedback app-error mt-4">
+            {deletionErrors[deletionError]}
+          </p>
+        )}
 
         {diary && (
           <div className="diary-toolbar">
@@ -567,17 +602,21 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
         )}
       </div>
 
-      {(accountConfirmation || deletionError) && (
-        <DiaryDialog titleId="account-deletion-title" submitting={deletingAccount}
+      {showAccountConfirmation && (
+        <DiaryDialog titleId="account-deletion-title" descriptionId="account-deletion-description" submitting={deletingAccount}
           getFallbackFocus={getFallbackFocus} onClose={closeAccountConfirmation}>
           <div className="space-y-4">
             <h2 id="account-deletion-title" className="app-title">Eliminar mi cuenta</h2>
-            <p>La baja es definitiva. Tus comidas se conservarán con tu identificador de titular original y perderás el acceso a ellas.</p>
+            <p id="account-deletion-description">La baja es definitiva. Tus comidas se conservarán con tu identificador de titular original y perderás el acceso a ellas.</p>
             {deletionError && <p role="alert" className="app-feedback app-error">{deletionErrors[deletionError]}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               <button type="button" className="app-button" disabled={deletingAccount}
+                ref={deletionError === "rejected" ? deletionErrorAction : undefined}
                 onClick={closeAccountConfirmation}>Cancelar</button>
-              {deletionError !== "uncertain" && (
+              {deletionError === "uncertain" ? (
+                <button ref={deletionErrorAction} type="button" className="app-button app-button-primary"
+                  onClick={onCheckSession}>Comprobar sesión</button>
+              ) : (
                 <button type="button" className="app-button app-button-danger" disabled={deletingAccount}
                   onClick={() => void onDeleteAccount(session, expireSession)}>Confirmar baja</button>
               )}

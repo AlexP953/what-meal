@@ -99,9 +99,10 @@ describe.each(["dev", "start"] as const)("empty-install access over HTTP (%s)", 
     }
 
     const deleted = await first.request(`/api/users/${owner.id}`, {
-      method: "DELETE", headers: { origin: app.baseUrl },
+      method: "DELETE", headers: { origin: app.baseUrl, "X-Expected-Account": owner.id },
     });
     expect(deleted.status).toBe(200);
+    expect(await deleted.json()).toEqual({ message: "Usuario eliminado" });
     expect(await User.exists({ _id: owner.id })).toBeNull();
     expect(String((await Meal.findById(meal.id).lean())?.userId)).toBe(owner.id);
 

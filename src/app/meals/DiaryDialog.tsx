@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 
-export default function DiaryDialog({ titleId, onClose, submitting, getFallbackFocus, children }: {
+export default function DiaryDialog({ titleId, descriptionId, onClose, submitting, getFallbackFocus, children }: {
   titleId: string;
+  descriptionId?: string;
   onClose: () => void;
   submitting?: boolean;
   getFallbackFocus: () => HTMLElement | null;
@@ -32,6 +33,7 @@ export default function DiaryDialog({ titleId, onClose, submitting, getFallbackF
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
+      aria-describedby={descriptionId}
       onKeyDown={event => {
         if (event.key !== "Escape" || event.defaultPrevented) return;
         event.preventDefault();
