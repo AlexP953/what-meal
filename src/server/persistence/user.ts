@@ -7,6 +7,8 @@ export interface UserRecord {
   email: string;
   passwordHash: string;
   authVersion?: number;
+  passwordResetRevision?: number;
+  passwordResets?: { digest: string; expiresAt: Date }[];
   name?: string;
   role: UserRole;
   fcmToken: string | null;
@@ -33,6 +35,12 @@ const userSchema = new Schema<UserRecord>({
   email: { type: String, required: true, trim: true, lowercase: true },
   passwordHash: { type: String, required: true, select: false },
   authVersion: { type: Number, default: 0, min: 0, select: false },
+  passwordResetRevision: { type: Number, min: 0, select: false },
+  passwordResets: {
+    type: [new Schema({ digest: String, expiresAt: Date }, { _id: false })],
+    default: undefined,
+    select: false,
+  },
   name: String,
   role: { type: String, required: true, enum: ["admin", "user"], default: "user", index: true },
   fcmToken: { type: String, default: null, select: false },

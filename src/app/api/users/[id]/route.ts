@@ -33,8 +33,16 @@ export async function PATCH(req: Request, context: Context) {
     if (name !== undefined) update.name = name;
     if (password !== undefined) update.passwordHash = await bcrypt.hash(password, 12);
     if (admin && role !== undefined) update.role = role;
-    // Hash replacement and revocation version must change in the same atomic write.
-    const user = await User.findByIdAndUpdate(id, { $set: update, ...(password !== undefined ? { $inc: { authVersion: 1 } } : {}) }, {
+    // A separate revision also catches an email change away and back during reset issuance.
+    const increments = {
+      ...(email !== undefined ? { passwordResetRevision: 1 } : {}),
+      ...(password !== undefined ? { authVersion: 1 } : {}),
+    };
+    const user = await User.findByIdAndUpdate(id, {
+      $set: update,
+      $inc: increments,
+      ...(email !== undefined || password !== undefined ? { $unset: { passwordResets: "" } } : {}),
+    }, {
       returnDocument: "after", runValidators: true,
       projection: { email: 1, name: 1, role: 1, createdAt: 1, updatedAt: 1 },
     }).lean();
