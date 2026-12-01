@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import dns from "node:dns";
-import { getDatabaseConfig, getAuthConfig } from "@/server/config";
+import { getDatabaseConfig, getAuthConfig, getPasswordResetMailConfig } from "@/server/config";
 
 describe("private configuration", () => {
   it.each([
@@ -49,5 +49,25 @@ describe("private configuration", () => {
     try { getAuthConfig({ AUTH_SECRET: secret }); } catch (error) {
       expect(String(error)).not.toContain("private-short-secret");
     }
+  });
+});
+
+describe("password reset mail configuration", () => {
+  const mail = { AUTH_URL: "https://whatmeal.example/", PASSWORD_RESET_FROM: "sender@example.com", PASSWORD_RESET_SMTP_HOST: "smtp.example.com" };
+
+  it("disables sending when no mail variables have values", () => {
+    expect(getPasswordResetMailConfig({ AUTH_URL: "http://localhost:3000", PASSWORD_RESET_FROM: "" })).toBeNull();
+  });
+
+  it("requires a configured HTTPS origin, sender, host, port and paired credentials", () => {
+    expect(() => getPasswordResetMailConfig({ PASSWORD_RESET_SMTP_HOST: "smtp.example.com" })).toThrow("Invalid or missing PASSWORD_RESET_FROM");
+    for (const AUTH_URL of [undefined, "http://whatmeal.example", "https://user:pass@whatmeal.example", "https://whatmeal.example/path"]) {
+      expect(() => getPasswordResetMailConfig({ ...mail, AUTH_URL })).toThrow(/^Invalid or missing AUTH_URL$/);
+    }
+    expect(() => getPasswordResetMailConfig({ ...mail, PASSWORD_RESET_FROM: "person@example.com,bcc@example.com" })).toThrow("Invalid or missing PASSWORD_RESET_FROM");
+    expect(() => getPasswordResetMailConfig({ ...mail, PASSWORD_RESET_SMTP_PORT: "65536" })).toThrow("Invalid or missing PASSWORD_RESET_SMTP_PORT");
+    expect(() => getPasswordResetMailConfig({ ...mail, PASSWORD_RESET_SMTP_USER: "sender" })).toThrow("Invalid or missing PASSWORD_RESET_SMTP_PASSWORD");
+    expect(getPasswordResetMailConfig(mail)).toMatchObject({ port: 587, secure: false, origin: "https://whatmeal.example" });
+    expect(getPasswordResetMailConfig({ ...mail, PASSWORD_RESET_SMTP_PORT: "465" })).toMatchObject({ port: 465, secure: true });
   });
 });
