@@ -81,4 +81,38 @@ describe.each(["dev", "start"] as const)("empty-install access over HTTP (%s)", 
     expect((await legacyClient.request(`/api/users/${legacy.id}`)).status).toBe(200);
     expect(app.errorTypes.filter(type => !["CredentialsSignin", "MissingCSRF"].includes(type))).toEqual([]);
   }, 120000);
+
+  it("revokes two independent sessions after self-deletion and preserves meals under their original accounts", async () => {
+    const password = "delete-test-password-12";
+    const passwordHash = await bcrypt.hash(password, 12);
+    const owner = await User.create({ email: "delete-owner@example.com", passwordHash });
+    const other = await User.create({ email: "delete-other@example.com", passwordHash });
+    const meal = await Meal.create({ userId: owner.id, name: "Preserved after self-deletion", date: "2026-01-01", type: "dinner", reaction: "good" });
+    const otherMeal = await Meal.create({ userId: other.id, name: "Other diary", date: "2026-01-01", type: "dinner", reaction: "good" });
+
+    const first = authClient(app.baseUrl);
+    const second = authClient(app.baseUrl);
+    const otherClient = authClient(app.baseUrl);
+    for (const [client, account] of [[first, owner], [second, owner], [otherClient, other]] as const) {
+      expect((await client.signIn(account.email, password)).status).toBe(200);
+      expect((await client.request("/api/meals")).status).toBe(200);
+    }
+
+    const deleted = await first.request(`/api/users/${owner.id}`, {
+      method: "DELETE", headers: { origin: app.baseUrl },
+    });
+    expect(deleted.status).toBe(200);
+    expect(await User.exists({ _id: owner.id })).toBeNull();
+    expect(String((await Meal.findById(meal.id).lean())?.userId)).toBe(owner.id);
+
+    const revoked = await Promise.all([first.request("/api/meals"), second.request("/api/meals")]);
+    expect(revoked.map(response => response.status)).toEqual([401, 401]);
+    const otherDiary = await otherClient.request(`/api/meals/${otherMeal.id}`);
+    expect(otherDiary.status).toBe(200);
+
+    const fresh = authClient(app.baseUrl);
+    const rejected = await fresh.signIn(owner.email, password);
+    expect(new URL((await rejected.json()).url).searchParams.get("error")).toBe("CredentialsSignin");
+    expect((await fresh.request("/api/meals")).status).toBe(401);
+  }, 120000);
 });
