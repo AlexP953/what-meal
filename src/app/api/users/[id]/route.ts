@@ -8,6 +8,7 @@ import bcrypt from "bcryptjs";
 import { isValidObjectId } from "mongoose";
 import { checkMutationOrigin } from "@/server/request-origin";
 import { accountError, apiError, readJson } from "@/server/http-errors";
+import { ACCOUNT_DELETED_MESSAGE, EXPECTED_ACCOUNT_HEADER } from "@/shared/user";
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -48,14 +49,18 @@ export async function DELETE(req: Request, context: Context) {
   if (error) return error;
   const originError = checkMutationOrigin(req);
   if (originError) return originError;
-  if (!isAdmin(session)) return forbid();
+  const expectedAccount = req.headers.get(EXPECTED_ACCOUNT_HEADER);
+  if (expectedAccount !== null && expectedAccount !== session.user.id) {
+    return apiError(409, "SESSION_ACCOUNT_CHANGED", "La cuenta de la sesión ha cambiado");
+  }
   const { id } = await context.params;
+  if (id !== session.user.id && (expectedAccount !== null || !isAdmin(session))) return forbid();
   if (!isValidObjectId(id)) return apiError(400, "INVALID_INPUT", "Identificador no válido");
   try {
     await dbConnect();
     const deleted = await User.findByIdAndDelete(id).lean();
     if (!deleted) return apiError(404, "USER_NOT_FOUND", "Usuario no encontrado");
-    return NextResponse.json({ message: "Usuario eliminado" });
+    return NextResponse.json({ message: ACCOUNT_DELETED_MESSAGE });
   } catch (error) { return accountError(error); }
 }
 

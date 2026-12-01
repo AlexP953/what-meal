@@ -30,6 +30,7 @@ it("enforces the owner and administrator account permission matrix", async () =>
   expect((await GET(request(other), context(other))).status).toBe(403);
   expect((await PATCH(request(other, "PATCH", { name: "Not mine" }), context(other))).status).toBe(403);
   expect((await DELETE(request(other, "DELETE"), context(other))).status).toBe(403);
+  expect(await User.exists({ _id: other })).not.toBeNull();
   expect((await PATCH(request(owner, "PATCH", { role: "admin" }), context(owner))).status).toBe(403);
   const own = await GET(request(owner), context(owner));
   expect(own.status).toBe(200);
@@ -65,8 +66,41 @@ it("atomically revokes previous sessions on concurrent password changes and pres
   await login(owner);
   expect((await requireSession()).error?.status).toBe(401);
   await login(admin);
-  expect((await DELETE(request(owner, "DELETE"), context(owner))).status).toBe(200);
+  const deleted = await DELETE(request(owner, "DELETE"), context(owner));
+  expect(deleted.status).toBe(200);
+  expect(await deleted.json()).toEqual({ message: "Usuario eliminado" });
   expect(await Meal.countDocuments({ userId: owner })).toBe(1);
   await login(owner, 2);
   expect((await requireSession()).error?.status).toBe(401);
+});
+
+it("deletes only the confirmed session account after validating session and origin", async () => {
+  const account = await User.create({ email: "self-delete@example.com", passwordHash: "private-hash" });
+  const id = account.id;
+  const deletion = (target: string, expected = id, origin = "http://localhost") =>
+    new Request(`http://localhost/api/users/${target}`, {
+      method: "DELETE", headers: { origin, "X-Expected-Account": expected },
+    });
+
+  state.cookie = "";
+  expect((await DELETE(deletion(id), context(id))).status).toBe(401);
+  expect(await User.exists({ _id: id })).not.toBeNull();
+
+  await login(id);
+  expect((await DELETE(deletion(id, id, "https://foreign.example"), context(id))).status).toBe(403);
+  expect(await User.exists({ _id: id })).not.toBeNull();
+
+  await login(admin);
+  expect((await DELETE(deletion(id), context(id))).status).toBe(409);
+  expect(await User.exists({ _id: id })).not.toBeNull();
+  expect((await DELETE(deletion(id, ""), context(id))).status).toBe(409);
+  expect(await User.exists({ _id: id })).not.toBeNull();
+  expect((await DELETE(deletion(id, admin), context(id))).status).toBe(403);
+  expect(await User.exists({ _id: id })).not.toBeNull();
+
+  await login(id);
+  const deleted = await DELETE(deletion(id), context(id));
+  expect(deleted.status).toBe(200);
+  expect(await deleted.json()).toEqual({ message: "Usuario eliminado" });
+  expect(await User.exists({ _id: id })).toBeNull();
 });

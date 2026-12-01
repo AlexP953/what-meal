@@ -1,4 +1,4 @@
-export const EXPECTED_MEAL_ACCOUNT_HEADER = "X-Expected-Account";
+export { EXPECTED_ACCOUNT_HEADER as EXPECTED_MEAL_ACCOUNT_HEADER } from "./user";
 
 export const mealTypes = ["breakfast", "lunch", "dinner", "snack"] as const;
 export const mealReactions = ["good", "bad", "neutral"] as const;
