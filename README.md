@@ -15,7 +15,7 @@ La aplicación usa Next.js, React, TypeScript, Auth.js y MongoDB.
 ## Instalación desde cero
 
 Necesitas Git, Node.js y npm en las versiones indicadas abajo, además de Docker
-con Compose. Desde una copia nueva del repositorio:
+con Compose 2.24 o posterior. Desde una copia nueva del repositorio:
 
 ```bash
 npm ci
@@ -148,6 +148,19 @@ Usa una contraseña nueva de al menos doce caracteres y como máximo 72 bytes
 UTF-8. Una respuesta HTTP 200 confirma el cambio e invalida las sesiones
 anteriores, incluida la actual. Vuelve a `/login` con la contraseña nueva.
 Mantén las contraseñas reales fuera del README y del historial de Git.
+
+## Consultar cuentas
+
+Abre el menú de cuenta del diario y selecciona **Consultar cuentas**. El enlace
+aparece cuando el servidor confirma tu rol de administrador. Busca por nombre o
+correo para ver hasta 25 coincidencias por página. El panel es de solo lectura
+y muestra nombre, correo, rol y fecha de alta.
+
+Antes de habilitar el panel con datos reales, el responsable del tratamiento
+debe confirmar la normativa aplicable, la base jurídica y si corresponde
+actualizar el aviso de privacidad. Aplica la
+[configuración de diagnóstico de MongoDB](docs/persistence.md#diagnóstico-de-mongodb)
+para mantener los términos de búsqueda fuera de los registros.
 
 ## Comandos
 
@@ -516,9 +529,19 @@ Primero usa una revisión de What Meal que conserve la imagen anterior de MongoD
 Desde la revisión nueva, usa las mismas variables de la instalación. Sustituye
 `whatmeal-deploy` por el nombre que usaste al instalar.
 
+El bloque de actualización recrea el contenedor de MongoDB con el filtro de
+diagnóstico y conserva su volumen. Suspende los demás escritores y espera a
+que terminen antes de ejecutarlo. La comprobación usa consultas sintéticas y
+debe mostrar `MongoDB account search diagnostics verified.` antes de arrancar
+What Meal. Si falla, mantén la aplicación detenida y revisa el
+[diagnóstico de MongoDB](docs/persistence.md#diagnóstico-de-mongodb).
+
 ```bash
-git rev-parse HEAD
+git rev-parse HEAD &&
 docker compose -p whatmeal-deploy -f compose.deploy.yml build whatmeal db-prepare &&
+docker compose -p whatmeal-deploy -f compose.deploy.yml stop whatmeal &&
+docker compose -p whatmeal-deploy -f compose.deploy.yml up -d --wait --force-recreate mongo &&
+docker compose -p whatmeal-deploy -f compose.deploy.yml run --rm -T --no-deps mongo-provision --file /opt/deploy/verify-mongo-diagnostics.js &&
 docker compose -p whatmeal-deploy -f compose.deploy.yml run --rm --no-deps db-prepare &&
 docker compose -p whatmeal-deploy -f compose.deploy.yml up -d --wait --no-deps whatmeal
 ```
@@ -534,8 +557,9 @@ los demás escritores hasta comprobar la base.
 ```bash
 docker compose -p whatmeal-deploy -f compose.deploy.yml pull mongo &&
 docker compose -p whatmeal-deploy -f compose.deploy.yml stop whatmeal &&
-docker compose -p whatmeal-deploy -f compose.deploy.yml up -d --wait mongo &&
+docker compose -p whatmeal-deploy -f compose.deploy.yml up -d --wait --force-recreate mongo &&
 docker compose -p whatmeal-deploy -f compose.deploy.yml run --rm --no-deps mongo-provision &&
+docker compose -p whatmeal-deploy -f compose.deploy.yml run --rm -T --no-deps mongo-provision --file /opt/deploy/verify-mongo-diagnostics.js &&
 docker compose -p whatmeal-deploy -f compose.deploy.yml run --rm --no-deps db-prepare &&
 docker compose -p whatmeal-deploy -f compose.deploy.yml up -d --wait --no-deps whatmeal
 ```
@@ -545,8 +569,9 @@ del diario para comparar sus identificadores, propietarios, fechas y contenido
 antes y después de cada paso.
 
 Si falla solo la actualización de What Meal y la revisión anterior sigue siendo
-compatible con la base, vuelve a esa revisión y repite el bloque de actualización
-de la aplicación. Comprueba el diario antes de reanudar el servicio.
+compatible con la base, vuelve a esa revisión y sigue el procedimiento de
+actualización de la aplicación que documenta esa revisión. Comprueba el diario
+antes de reanudar el servicio.
 
 Si falla MongoDB, conserva el volumen afectado. Restaura la copia anterior al
 cambio con la revisión que la creó y comprueba el diario en el proyecto nuevo.

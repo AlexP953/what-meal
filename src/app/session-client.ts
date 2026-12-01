@@ -1,3 +1,5 @@
+import type { UserRole } from "@/shared/user";
+
 const sessionChannel = "whatmeal-session-change";
 const authLock = "whatmeal-auth-request";
 const admissionLock = "whatmeal-auth-admission";
@@ -81,7 +83,7 @@ export async function postAuth(
   });
 }
 
-export type VerifiedSession = { status: "verified"; userId: string; expiresAt: number };
+export type VerifiedSession = { status: "verified"; userId: string; expiresAt: number; role: UserRole };
 export type SessionCheck =
   | VerifiedSession
   | { status: "absent" | "unavailable" | "unsupported" };
@@ -102,7 +104,8 @@ export async function readSession(lifetime?: AbortSignal): Promise<SessionCheck>
       return { status: "unavailable" };
     }
     if (expiresAt <= Date.now()) return { status: "absent" };
-    return { status: "verified", userId, expiresAt };
+    const role = data?.user?.role === "admin" ? "admin" : "user";
+    return { status: "verified", userId, expiresAt, role };
   } catch {
     return { status: "unavailable" };
   }
