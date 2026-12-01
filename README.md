@@ -641,8 +641,13 @@ Abre `/register` para crear la primera cuenta normal y después `/login` para
 acceder. El menú ofrece **Cerrar sesión** y vuelve a `/login`. La sesión permite
 recargar y dura como máximo 24 horas desde el acceso original. Cambiar la
 contraseña invalida todas las sesiones anteriores, incluida la sesión actual.
-Eliminar una cuenta invalida su sesión y conserva sus comidas, sin asignarlas
-a otra cuenta. Consulta la matriz y los errores en [persistencia](docs/persistence.md).
+
+Para dar de baja tu cuenta, abre el menú del diario y elige **Eliminar mi cuenta**.
+El diálogo explica que las comidas conservan su titular original y que perderás
+el acceso a ellas. **Cancelar** conserva la cuenta y sus sesiones. **Confirmar
+baja** elimina la cuenta de forma definitiva y vuelve a `/login` tras el éxito.
+Todas las sesiones anteriores pierden acceso en su siguiente solicitud protegida.
+Consulta la matriz y los errores en [persistencia](docs/persistence.md).
 
 El registro rechaza campos desconocidos y cualquier `role` recibido, incluso
 para la primera cuenta. Las cuentas administrativas se habilitan mediante el

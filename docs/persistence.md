@@ -138,14 +138,20 @@ compatibilidad con contraseñas anteriores al mínimo nuevo.
 | GET `/api/users` | 403 | Lista de cuentas |
 | GET `/api/users/[id]` | Solo su cuenta y comidas | Cualquier cuenta y comidas |
 | PATCH `/api/users/[id]` | Solo su email, name y password | Esos campos y role en cualquier cuenta |
-| DELETE `/api/users/[id]` | 403 | Elimina la cuenta y conserva sus comidas |
+| DELETE `/api/users/[id]` | Solo su propia cuenta | Puede eliminar cualquier cuenta |
 | POST/DELETE `/api/users/[id]/token` | Solo su cuenta, cuando se habilita | Cualquier cuenta, cuando se habilita |
 
 Un intento de modificar `role` mediante una cuenta normal devuelve 403, aunque
 se refiera a su propia cuenta. Cambiar `passwordHash` incrementa `authVersion`
 en la misma escritura atómica. Las sesiones anteriores reciben 401 en la
-siguiente operación. La eliminación no borra comidas y la sesión anterior no
-puede acceder a ellas. El comando local `npm run users:promote -- --email <correo>`
+siguiente operación. La eliminación conserva las comidas con su identificador de
+titular original. Todas las sesiones previas de la cuenta eliminada reciben 401
+en su siguiente solicitud protegida a la API. Si DELETE incluye
+`X-Expected-Account`, el servidor exige que coincida con la sesión vigente y
+que el destino sea esa misma cuenta. Una sesión diferente recibe 409 y un
+destino diferente recibe 403.
+
+El comando local `npm run users:promote -- --email <correo>`
 modifica exclusivamente `role`, sin crear cuentas ni contraseñas.
 
 Los envoltorios mantienen `users` para la lista y `user` para detalle con comidas.
