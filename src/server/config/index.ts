@@ -24,7 +24,9 @@ export function getDatabaseConfig(env: Environment = process.env) {
 }
 
 export function getAuthConfig(env: Environment = process.env) {
-  const secret = env.AUTH_SECRET;
+  // Keep accepting the legacy Vercel variable while deployments migrate to
+  // the AUTH_SECRET name used by this application.
+  const secret = env.AUTH_SECRET || env.NEXTAUTH_SECRET;
   if (!secret || secret.trim().length < 32) invalid("AUTH_SECRET");
   return { secret };
 }

@@ -32,6 +32,7 @@ describe("private configuration", () => {
   it("validates components independently", () => {
     expect(getDatabaseConfig({ MONGODB_URI: "mongodb://127.0.0.1:27017", MONGODB_DB: "whatmeal" })).toEqual({ uri: "mongodb://127.0.0.1:27017", dbName: "whatmeal" });
     expect(getAuthConfig({ AUTH_SECRET: "a".repeat(48) })).toEqual({ secret: "a".repeat(48) });
+    expect(getAuthConfig({ NEXTAUTH_SECRET: "legacy-secret-value-32-characters" })).toEqual({ secret: "legacy-secret-value-32-characters" });
   });
   it.each([
     [{}, "MONGODB_URI"],
