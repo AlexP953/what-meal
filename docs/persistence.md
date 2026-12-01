@@ -202,7 +202,7 @@ los enlaces vigentes que el titular ya recibió.
 | 400 | `INVALID_INPUT` | Correo no válido, contraseña nueva fuera de las reglas de registro o igual a la actual |
 | 400 | `INVALID_RESET_TOKEN` | Token ausente, inválido, caducado o consumido |
 | 403 | `FORBIDDEN_ORIGIN` | Origen de la mutación no permitido |
-| 429 | `RATE_LIMITED` | Cuota de solicitudes agotada, con `Retry-After` en segundos |
+| 429 | `RATE_LIMITED` | Cuota de solicitudes agotada o canje en curso para la cuenta, con `Retry-After` en segundos |
 | 503 | `PERSISTENCE_UNAVAILABLE` | Persistencia no disponible |
 | 500 | `INTERNAL_ERROR` | Error inesperado |
 
@@ -210,6 +210,11 @@ Cada enlace usa el origen HTTPS de `AUTH_URL` y lleva su token en un fragmento
 de `/reset-password`. Abrirlo no cambia el estado de la cuenta. El formulario
 retira el fragmento, conserva el token en memoria y lo envía en el cuerpo del
 canje. Un error de contraseña mantiene el enlace utilizable.
+
+Antes de calcular bcrypt, el canje reserva el trabajo para una sola solicitud
+por cuenta durante un máximo de 60 segundos. Si la cuenta tiene otro canje en
+curso, el formulario conserva el enlace y permite reintentar. MongoDB verifica
+que la reserva siga vigente y pertenezca a la solicitud al guardar el cambio.
 
 El documento de cuenta guarda un verificador SHA-256 del secreto aleatorio y
 la caducidad. MongoDB comprueba que el enlace tenga menos de 30 minutos al

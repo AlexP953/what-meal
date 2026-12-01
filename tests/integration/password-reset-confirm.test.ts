@@ -43,6 +43,42 @@ it("validates the origin and uses the same public error for all unusable tokens"
   expect(bodies).toEqual([bodies[0], bodies[0], bodies[0]]);
 }, 60_000);
 
+it("limits bcrypt across links for one account and retries after a stale lease", async () => {
+  const account = await User.create({
+    email: "busy@example.com", passwordHash: await bcrypt.hash(oldPassword, 4),
+  });
+  const snapshot = (await findResetAccount(account.email))!;
+  const token = (await issueResetToken(snapshot))!;
+  const alternate = (await issueResetToken(snapshot))!;
+  await User.collection.updateOne({ _id: account._id }, [{
+    $set: { passwordResetWork: { id: "another-process", expiresAt: { $add: ["$$NOW", 60_000] } } },
+  }]);
+
+  for (const link of [token, alternate]) {
+    const response = await confirm(link);
+    expect(response.status).toBe(429);
+    expect(Number(response.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(await response.json()).toMatchObject({ code: "RATE_LIMITED" });
+    expect(await findResetChallenge(link)).not.toBeNull();
+  }
+  expect((await confirm(alternate, "short")).status).toBe(400);
+
+  await User.collection.updateOne({ _id: account._id }, { $set: { "passwordResetWork.expiresAt": new Date(0) } });
+  expect((await confirm(token, oldPassword)).status).toBe(400);
+  expect(await findResetChallenge(token)).not.toBeNull();
+  expect(await findResetChallenge(alternate)).not.toBeNull();
+  expect((await confirm(alternate)).status).toBe(200);
+}, 60_000);
+
+it.each([
+  ["/forgot-password", "Recuperar contraseña | WhatMeal"],
+  ["/reset-password", "Cambiar contraseña | WhatMeal"],
+])("renders a specific server title for %s", async (path, title) => {
+  const response = await fetch(app.baseUrl + path);
+  expect(response.status).toBe(200);
+  expect(await response.text()).toContain(`<title>${title}</title>`);
+}, 60_000);
+
 it("preserves a valid token on password errors and revokes both legacy sessions after one successful concurrent redemption", async () => {
   const account = await User.create({
     email: "recover@example.com", passwordHash: await bcrypt.hash(oldPassword, 4),
@@ -70,9 +106,12 @@ it("preserves a valid token on password errors and revokes both legacy sessions 
   }
 
   const responses = await Promise.all([confirm(token), confirm(token)]);
-  expect(responses.map(response => response.status).sort()).toEqual([200, 400]);
+  expect(responses.filter(response => response.status === 200)).toHaveLength(1);
+  expect([400, 429]).toContain(responses.find(response => response.status !== 200)?.status);
   expect(responses.every(response => response.headers.getSetCookie().length === 0)).toBe(true);
-  const consumed = await responses.find(response => response.status === 400)!.json();
+  const retry = await confirm(token);
+  expect(retry.status).toBe(400);
+  const consumed = await retry.json();
   expect(consumed).toMatchObject({ code: "INVALID_RESET_TOKEN" });
   expect(await (await confirm(otherToken)).json()).toEqual(consumed);
 

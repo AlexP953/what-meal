@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { isolatedDatabase } from "../helpers/database";
 import { User } from "@/server/persistence/user";
 import { prepareDatabase } from "@/server/persistence/prepare";
-import { findResetAccount, findResetChallenge, issueResetToken, redeemResetToken } from "@/server/password-reset-store";
+import { findResetAccount, findResetChallenge, issueResetToken, redeemResetToken, releaseResetWork, reserveResetWork } from "@/server/password-reset-store";
 
 const database = isolatedDatabase();
 beforeAll(async () => { database.configure(); await prepareDatabase(); });
@@ -26,9 +26,10 @@ it("stores private expiring verifiers and serializes redemption against outstand
   expect((await User.findById(user.id).lean())?.passwordResets).toBeUndefined();
 
   const challenge = (await findResetChallenge(first!))!;
+  expect(await reserveResetWork(challenge, "worker")).toBe("reserved");
   const results = await Promise.all([
-    redeemResetToken(challenge, "first hash"),
-    redeemResetToken(challenge, "second hash"),
+    redeemResetToken(challenge, "first hash", "worker"),
+    redeemResetToken(challenge, "second hash", "worker"),
     issueResetToken(snapshot),
   ]);
   expect(results.slice(0, 2).filter(Boolean)).toHaveLength(1);
@@ -45,10 +46,11 @@ it("leaves credentials and the verifier intact after a rejected write", async ()
   const { user, snapshot } = await account("rejected@example.com");
   const token = (await issueResetToken(snapshot))!;
   const challenge = (await findResetChallenge(token))!;
+  expect(await reserveResetWork(challenge, "worker")).toBe("reserved");
   const before = await User.collection.findOne({ _id: user._id });
   const write = vi.spyOn(User.collection, "updateOne").mockRejectedValueOnce(new Error("write rejected"));
   try {
-    await expect(redeemResetToken(challenge, "new hash")).rejects.toThrow("write rejected");
+    await expect(redeemResetToken(challenge, "new hash", "worker")).rejects.toThrow("write rejected");
   } finally { write.mockRestore(); }
   expect(await User.collection.findOne({ _id: user._id })).toEqual(before);
   expect(await findResetChallenge(token)).not.toBeNull();
@@ -58,11 +60,12 @@ it("rejects a verifier at its expiry boundary and prunes it during issuance", as
   const { user, snapshot } = await account("expiry@example.com");
   const token = (await issueResetToken(snapshot))!;
   const challenge = (await findResetChallenge(token))!;
+  expect(await reserveResetWork(challenge, "worker")).toBe("reserved");
   await User.collection.updateOne({ _id: user._id }, [{ $set: { "passwordResets": {
     $map: { input: "$passwordResets", as: "reset", in: { $mergeObjects: ["$$reset", { expiresAt: "$$NOW" }] } },
   } } }]);
   expect(await findResetChallenge(token)).toBeNull();
-  expect(await redeemResetToken(challenge, "new hash")).toBe(false);
+  expect(await redeemResetToken(challenge, "new hash", "worker")).toBe(false);
   await issueResetToken(snapshot);
   expect((await User.collection.findOne({ _id: user._id }))?.passwordResets).toHaveLength(1);
 });
@@ -82,4 +85,21 @@ it("rejects stale issuance after an email round trip and binds tokens to the ori
   await User.deleteOne({ _id: user._id });
   await account(user.email);
   expect(await findResetChallenge(pendingToken)).toBeNull();
+});
+
+it("serializes reservations and fences release and redemption by a stale worker", async () => {
+  const { user, snapshot } = await account("worker@example.com");
+  const token = (await issueResetToken(snapshot))!;
+  const challenge = (await findResetChallenge(token))!;
+  const workers = ["first", "second"];
+  const reservations = await Promise.all(workers.map(id => reserveResetWork(challenge, id)));
+  expect(reservations.sort()).toEqual(["busy", "reserved"]);
+  const active = (await User.collection.findOne({ _id: user._id }))!.passwordResetWork!.id;
+  await User.collection.updateOne({ _id: user._id }, { $set: { "passwordResetWork.expiresAt": new Date(0) } });
+  expect(await redeemResetToken(challenge, "new hash", active)).toBe(false);
+  expect(await reserveResetWork(challenge, "successor")).toBe("reserved");
+  await releaseResetWork(challenge, active);
+  expect(await redeemResetToken(challenge, "new hash", active)).toBe(false);
+  expect(await reserveResetWork(challenge, "third")).toBe("busy");
+  expect(await redeemResetToken(challenge, "new hash", "successor")).toBe(true);
 });

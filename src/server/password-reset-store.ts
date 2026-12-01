@@ -6,6 +6,7 @@ import { User, type UserRecord } from "@/server/persistence/user";
 import { isResetToken } from "@/shared/password-reset";
 
 export const RESET_LIFETIME_MINUTES = 30;
+export const RESET_WORK_LEASE_MS = 60_000;
 const lifetimeMs = RESET_LIFETIME_MINUTES * 60_000;
 
 type Account = Pick<UserRecord, "_id" | "email" | "authVersion" | "passwordResetRevision">;
@@ -67,14 +68,44 @@ export async function findResetChallenge(token: unknown): Promise<Challenge | nu
   return user ? { ...user, digest } : null;
 }
 
-export async function redeemResetToken(challenge: Challenge, passwordHash: string): Promise<boolean> {
+function challengeFilter(challenge: Challenge) {
+  return { ...accountFilter(challenge), passwordHash: challenge.passwordHash };
+}
+
+const workStillActive = { $gt: ["$passwordResetWork.expiresAt", "$$NOW"] };
+
+export async function reserveResetWork(challenge: Challenge, id: string) {
+  await dbConnect();
+  const account = await User.collection.findOneAndUpdate({
+    ...challengeFilter(challenge), $expr: liveChallenge(challenge.digest),
+  }, [{
+    $set: {
+      passwordResetWork: { $cond: [
+        workStillActive,
+        "$passwordResetWork",
+        { id, expiresAt: { $add: ["$$NOW", RESET_WORK_LEASE_MS] } },
+      ] },
+    },
+  }], { projection: { passwordResetWork: 1 }, returnDocument: "after" });
+  if (!account) return "invalid";
+  return account.passwordResetWork?.id === id ? "reserved" : "busy";
+}
+
+export async function releaseResetWork(account: Account, id: string) {
+  await dbConnect();
+  await User.collection.updateOne({ _id: account._id, "passwordResetWork.id": id }, { $unset: { passwordResetWork: "" } });
+}
+
+export async function redeemResetToken(challenge: Challenge, passwordHash: string, workId: string): Promise<boolean> {
   await dbConnect();
   const result = await User.collection.updateOne({
-    ...accountFilter(challenge), passwordHash: challenge.passwordHash, $expr: liveChallenge(challenge.digest),
+    ...challengeFilter(challenge),
+    "passwordResetWork.id": workId,
+    $expr: { $and: [liveChallenge(challenge.digest), workStillActive] },
   }, {
     $set: { passwordHash },
     $inc: { authVersion: 1 },
-    $unset: { passwordResets: "" },
+    $unset: { passwordResets: "", passwordResetWork: "" },
     $currentDate: { updatedAt: true },
   });
   return result.modifiedCount === 1;

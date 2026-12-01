@@ -23,6 +23,9 @@ export async function submitResetConfirmation(token: string, password: string): 
       body: JSON.stringify({ token, password }),
     });
     if (response.status === 200) return { kind: "changed" };
+    if (response.status === 429) {
+      return { kind: "error", message: "Ya hay un cambio en curso. Espera un momento y vuelve a intentarlo." };
+    }
     if (response.status === 400) {
       const error = await response.json().catch(() => null);
       if (error?.code === "INVALID_RESET_TOKEN") return { kind: "invalid" };

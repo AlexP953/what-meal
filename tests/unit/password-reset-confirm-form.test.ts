@@ -41,3 +41,10 @@ it("preserves password feedback but sends an unusable link to the request flow",
   });
   await expect(submitResetConfirmation(token, "new-password-12")).resolves.toEqual({ kind: "invalid" });
 });
+
+it("lets the same form retry while the account has a confirmation in progress", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 429 })));
+  await expect(submitResetConfirmation(token, "new-password-12")).resolves.toEqual({
+    kind: "error", message: "Ya hay un cambio en curso. Espera un momento y vuelve a intentarlo.",
+  });
+});
