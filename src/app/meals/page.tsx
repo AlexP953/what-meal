@@ -5,6 +5,8 @@ import Link from "next/link";
 import { flushSync } from "react-dom";
 import MealFormDialog from "./MealFormDialog";
 import DiaryFiltersDialog from "./DiaryFiltersDialog";
+import DiaryDialog from "./DiaryDialog";
+import { requestAccountDeletion, type DeletionError, type DeletionResult } from "./account-deletion-client";
 import { reactionLabels, typeLabels } from "./labels";
 import {
   applyDiaryChange, defaultDiaryFilters, formatMealDate, hasDiaryFilters, readDiary, watchDiaryExpiry,
@@ -28,32 +30,64 @@ type DiaryResume = {
 };
 type SessionDiary = { session: VerifiedSession; resume: DiaryResume };
 
+const deletionErrors: Record<DeletionError, string> = {
+  rejected: "No se pudo eliminar tu cuenta.",
+  uncertain: "No se pudo confirmar la baja. Comprueba tu sesión.",
+};
+
 export default function MealsPage() {
-  const [{ session, resume }, setView] = useState<{ session?: SessionCheck; resume?: DiaryResume }>({});
+  const [{ session, resume, deletionConfirmed }, setView] = useState<{
+    session?: SessionCheck; resume?: DiaryResume; deletionConfirmed?: boolean;
+  }>({});
   const committedView = useRef<(() => SessionDiary) | null>(null);
   const saved = useRef<SessionDiary>(undefined);
   const seenAuthAttempts = useRef(new Set<string>());
   const [attempt, setAttempt] = useState(0);
-  const releaseDiary = useRef<() => void>(undefined);
+  const diaryLifetime = useRef<AbortController>(undefined);
+  const pendingDeletion = useRef<{ lifetime: AbortSignal; result: Promise<DeletionResult> }>(undefined);
+  const deletedAccount = useRef<string>(undefined);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deletionFailure, setDeletionFailure] = useState<{ session: VerifiedSession; error: DeletionError }>();
+
+  const finishAccountDeletion = useCallback((lifetime: AbortController, discardDiary?: () => void) => {
+    deletedAccount.current = undefined;
+    saved.current = undefined;
+    lifetime.abort();
+    flushSync(() => {
+      discardDiary?.();
+      setView({ session: { status: "absent" } });
+    });
+    window.location.replace("/login");
+  }, []);
 
   useEffect(() => {
     const lifetime = new AbortController();
     const { signal } = lifetime;
     const released = new Promise<void>(resolve => signal.addEventListener("abort", () => resolve(), { once: true }));
-    releaseDiary.current = () => lifetime.abort();
+    diaryLifetime.current = lifetime;
     let holdingLock = false;
     let checking = false;
     let suspended = false;
 
     async function verify() {
-      if (!holdingLock || checking || signal.aborted) return;
+      const deletion = pendingDeletion.current;
+      if (!holdingLock || checking || signal.aborted || deletion?.lifetime === signal) return;
       checking = true;
+      // A resumed diary must verify the session after the request outcome is known.
+      if (deletion) await deletion.result;
+      if (signal.aborted) return;
       const result = await readSession(signal);
       checking = false;
-      if (signal.aborted) return;
+      if (signal.aborted || pendingDeletion.current?.lifetime === signal) return;
+      if (deletedAccount.current && (result.status === "absent" ||
+          (result.status === "verified" && result.userId === deletedAccount.current))) {
+        finishAccountDeletion(lifetime);
+        return;
+      }
+      if (result.status === "verified") deletedAccount.current = undefined;
       if (result.status === "unavailable") {
         saved.current = committedView.current?.() ?? saved.current;
-        flushSync(() => setView({ session: result }));
+        flushSync(() => setView({ session: result, deletionConfirmed: Boolean(deletedAccount.current) }));
         return;
       }
 
@@ -128,7 +162,37 @@ export default function MealsPage() {
       document.removeEventListener("visibilitychange", verifyVisible);
       window.removeEventListener("focus", verifyVisible);
     };
-  }, [attempt]);
+  }, [attempt, finishAccountDeletion]);
+
+  async function deleteAccount(session: VerifiedSession, discardDiary: () => void) {
+    const lifetime = diaryLifetime.current;
+    if (!lifetime || lifetime.signal.aborted || pendingDeletion.current) return;
+
+    const result = requestAccountDeletion(session.userId);
+    pendingDeletion.current = { lifetime: lifetime.signal, result };
+    setDeletionFailure(undefined);
+    setDeletingAccount(true);
+
+    const outcome = await result;
+    pendingDeletion.current = undefined;
+    setDeletingAccount(false);
+    if (outcome === "confirmed") {
+      deletedAccount.current = session.userId;
+      if (saved.current?.session.userId === session.userId) saved.current = undefined;
+      if (!lifetime.signal.aborted) finishAccountDeletion(lifetime, discardDiary);
+      return;
+    }
+
+    setDeletionFailure({ session, error: outcome === "session-lost" ? "rejected" : outcome });
+    if (outcome === "session-lost") {
+      if (saved.current && sameSession(saved.current.session, session)) saved.current = undefined;
+      if (!lifetime.signal.aborted) {
+        lifetime.abort();
+        discardDiary();
+        setView({ session: { status: "absent" } });
+      }
+    }
+  }
 
   if (!session) return <main className="app-surface p-6"><p role="status">Comprobando sesión…</p></main>;
   if (session.status === "unsupported") return (
@@ -136,24 +200,31 @@ export default function MealsPage() {
       <p role="alert" className="app-feedback app-error mt-4">Usa Chrome en HTTPS o en localhost para proteger los cambios de sesión entre pestañas.</p>
     </AccessScreen>
   );
-  if (session.status === "unavailable") return <SessionUnavailable retry={() => {
-    setView({});
-    setAttempt(value => value + 1);
-  }} />;
-  if (session.status !== "verified") return <SessionLost />;
+  if (session.status === "unavailable") return <SessionUnavailable
+    notice={deletionConfirmed ? "La baja se completó." : deletionFailure && deletionErrors[deletionFailure.error]}
+    retry={() => {
+      setView({});
+      setAttempt(value => value + 1);
+    }}
+  />;
+  if (session.status !== "verified") return <SessionLost deletionError={deletionFailure?.error} />;
   return <AccountMeals
     key={`${session.userId}:${session.expiresAt}`}
     session={session}
     resume={resume}
     captureRef={committedView}
-    onSignOut={() => releaseDiary.current?.()}
+    onSignOut={() => diaryLifetime.current?.abort()}
+    onDeleteAccount={deleteAccount}
+    deletingAccount={deletingAccount}
+    deletionError={deletionFailure && sameSession(deletionFailure.session, session) ? deletionFailure.error : undefined}
+    clearDeletionError={() => setDeletionFailure(undefined)}
   />;
 }
 
-function SessionLost() {
+function SessionLost({ deletionError }: { deletionError?: DeletionError }) {
   return (
     <AccessScreen title="Diario de comidas" description="Vuelve a iniciar sesión para ver tus comidas.">
-      <p role="alert" className="app-feedback app-error mt-4">La sesión ya no está disponible.</p>
+      <p role="alert" className="app-feedback app-error mt-4">{deletionError && `${deletionErrors[deletionError]} `}La sesión ya no está disponible.</p>
       <div className="mt-3 flex flex-wrap gap-x-4">
         <Link href="/login" className="app-link">Iniciar sesión</Link>
         <form action="/meals">
@@ -164,11 +235,15 @@ function SessionLost() {
   );
 }
 
-function AccountMeals({ session, resume, captureRef, onSignOut }: {
+function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount, deletingAccount, deletionError, clearDeletionError }: {
   session: VerifiedSession;
   resume?: DiaryResume;
   captureRef: RefObject<(() => SessionDiary) | null>;
   onSignOut: () => void;
+  onDeleteAccount: (session: VerifiedSession, discardDiary: () => void) => Promise<void>;
+  deletingAccount: boolean;
+  deletionError?: DeletionError;
+  clearDeletionError: () => void;
 }) {
   const { userId, expiresAt } = session;
   const captureDialog = useRef<(() => DiaryDraft) | null>(null);
@@ -209,6 +284,11 @@ function AccountMeals({ session, resume, captureRef, onSignOut }: {
   }, [captureRef, session, diary, request.filters, confirmation, reviewingMutation]);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountConfirmation, setAccountConfirmation] = useState(false);
+  function closeAccountConfirmation() {
+    clearDeletionError();
+    setAccountConfirmation(false);
+  }
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
 
@@ -230,6 +310,7 @@ function AccountMeals({ session, resume, captureRef, onSignOut }: {
     setDiary(null);
     setMealForm(undefined);
     setFilterDraft(undefined);
+    setAccountConfirmation(false);
   }, [captureRef]);
 
   async function closeSession() {
@@ -330,7 +411,7 @@ function AccountMeals({ session, resume, captureRef, onSignOut }: {
     );
   }
 
-  if (sessionExpired) return <SessionLost />;
+  if (sessionExpired) return <SessionLost deletionError={deletionError} />;
 
   const filters = diary?.filters ?? defaultDiaryFilters;
   const filtered = hasDiaryFilters(filters);
@@ -374,6 +455,11 @@ function AccountMeals({ session, resume, captureRef, onSignOut }: {
                   menuButton.current?.focus();
                 }} />}
                 <button type="button" onClick={() => void closeSession()} className="app-link">Cerrar sesión</button>
+                <button type="button" className="app-link" disabled={deletingAccount} onClick={() => {
+                  menuButton.current?.focus();
+                  setMenuOpen(false);
+                  setAccountConfirmation(true);
+                }}>Eliminar mi cuenta</button>
               </div>
             )}
           </div>
@@ -481,6 +567,25 @@ function AccountMeals({ session, resume, captureRef, onSignOut }: {
         )}
       </div>
 
+      {(accountConfirmation || deletionError) && (
+        <DiaryDialog titleId="account-deletion-title" submitting={deletingAccount}
+          getFallbackFocus={getFallbackFocus} onClose={closeAccountConfirmation}>
+          <div className="space-y-4">
+            <h2 id="account-deletion-title" className="app-title">Eliminar mi cuenta</h2>
+            <p>La baja es definitiva. Tus comidas se conservarán con tu identificador de titular original y perderás el acceso a ellas.</p>
+            {deletionError && <p role="alert" className="app-feedback app-error">{deletionErrors[deletionError]}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="app-button" disabled={deletingAccount}
+                onClick={closeAccountConfirmation}>Cancelar</button>
+              {deletionError !== "uncertain" && (
+                <button type="button" className="app-button app-button-danger" disabled={deletingAccount}
+                  onClick={() => void onDeleteAccount(session, expireSession)}>Confirmar baja</button>
+              )}
+            </div>
+            <p role="status" className="sr-only">{deletingAccount ? "Eliminando cuenta…" : ""}</p>
+          </div>
+        </DiaryDialog>
+      )}
       {mealForm && (
         <MealFormDialog
           meal={mealForm.meal}
