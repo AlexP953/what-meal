@@ -1,34 +1,14 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { z } from "zod";
-import { addMealSchema } from "../src/lib/validations";
 import { authClient } from "../tests/helpers/app";
 import type { ListedMeal, PublicMeal } from "../src/shared/meal";
+import { snapshotSchema } from "./deployment-diary-snapshot";
 
 const fixture = { name: "Deployment test meal", type: "lunch", date: "2024-02-29", reaction: "good" };
 const removable = { name: "Deployment test meal to remove", type: "dinner", date: "2024-03-01", reaction: "bad" };
 const changes = { name: "Updated deployment test meal", reaction: "neutral", notes: "Persistence check" };
 const collection = "/api/meals";
-
-const objectId = z.string().regex(/^[a-f0-9]{24}$/);
-const snapshotSchema = z.object({
-  version: z.literal(2).optional(),
-  email: z.string().min(1),
-  password: z.string().min(1),
-  meal: z.looseObject({
-    ...addMealSchema.shape,
-    name: z.string().min(1),
-    _id: objectId,
-    id: objectId,
-    userId: objectId,
-    createdAt: z.iso.datetime(),
-    updatedAt: z.iso.datetime(),
-  }),
-  deletedId: objectId.optional(),
-}).refine(({ version, meal, deletedId }) =>
-  (version === undefined || deletedId !== undefined) && meal.id !== deletedId,
-);
 
 async function json<T>(response: Response, status: number): Promise<T> {
   assert.equal(response.status, status);

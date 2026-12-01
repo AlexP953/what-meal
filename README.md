@@ -6,7 +6,6 @@ La aplicación usa Next.js, React, TypeScript, Auth.js y MongoDB.
 
 - [Instalación desde cero](#instalación-desde-cero)
 - [Cuentas y datos de prueba](#cuentas-y-datos-de-prueba)
-- [Primer administrador y recuperación](#primer-administrador-y-recuperación)
 - [Publicación y diagnóstico en Vercel](#publicación-en-vercel)
 - [Despliegue HTTPS con Docker y Caddy](#despliegue-https)
 - [Verificación del acceso](#verificación-del-acceso)
@@ -82,9 +81,8 @@ y guárdala en tu gestor de contraseñas. Después entra desde `/login`.
 | --- | --- | --- | --- |
 | `diario@example.com` | Diario de prueba | `user` | Completar el recorrido y comprobar la persistencia |
 | `otra-cuenta@example.com` | Segunda cuenta | `user` | Confirmar que el diario propio empieza vacío |
-| `admin-pruebas@example.com` | Administración de prueba | `admin` tras la promoción | Comprobar el acceso administrativo por API |
 
-Las tres cuentas nacen con rol `user`. Para producción, usa un correo que
+Las dos cuentas nacen con rol `user`. Para producción, usa un correo que
 controles y una contraseña exclusiva del entorno. Si ya usaste un correo de
 ejemplo en tu base de pruebas, inicia sesión con esa cuenta o elige otro correo.
 
@@ -102,52 +100,29 @@ entrar. La avena debe conservar el nombre nuevo y la ensalada debe seguir
 ausente. Con la segunda cuenta, el diario debe estar vacío.
 
 Las pruebas automatizadas crean sus propias cuentas y bases temporales.
-Con MongoDB local en marcha, reproduce el registro, el acceso y la promoción:
+Con MongoDB local en marcha, ejecuta estas pruebas para verificar el registro,
+el acceso y las operaciones del diario.
 
 ```bash
-npm run test:integration -- tests/integration/access-http.test.ts tests/integration/users-promote.test.ts
+npm run test:integration -- tests/integration/access-http.test.ts tests/integration/meals-http.test.ts
 ```
 
 ## Primer administrador y recuperación
 
-El rol `admin` existe. Una instalación nueva empieza sin cuentas y el
-repositorio no incluye un administrador ni una contraseña predeterminados.
-Las cuentas de una instalación existente dependen de su base de datos.
-
-Crea primero `admin-pruebas@example.com` en `/register` del entorno de
-pruebas. En un equipo autorizado para conectar con MongoDB, desde la raíz
-del proyecto, comprueba que `MONGODB_URI` y `MONGODB_DB` apuntan a esa base.
-Puedes cargarlas en la terminal o en `.env.local`. Ejecuta:
+Crea primero una cuenta normal en `/register`. En el servidor autorizado,
+desde la carpeta del proyecto y con `.env.local` configurado, ejecuta:
 
 ```bash
-npm run users:promote -- --email admin-pruebas@example.com
+npm run users:promote -- --email <correo>
 ```
 
-Espera el mensaje `Cuenta promovida a admin.` y entra con la contraseña que
-elegiste al registrarla. El comando cambia solo el rol y puedes repetirlo.
-Si aparece `No existe una cuenta con ese correo.`, comprueba el correo y la
-base de destino. Para recuperar la administración, registra una cuenta que
-controles y ejecuta el mismo comando con su correo en la base correspondiente.
-
-La pantalla del diario sirve también para administradores. La gestión de cuentas
-está en la API. En la misma pestaña con sesión iniciada, abre `/api/auth/session`
-para comprobar que `user.role` es `admin`. `GET /api/users` devuelve el listado
-para un administrador y HTTP 403 para un usuario normal. Consulta la
-[matriz de permisos y errores](docs/persistence.md#api-de-cuentas).
-
-### Cambiar la contraseña de una cuenta
-
-La operación disponible es `PATCH /api/users/[id]` con
-`Content-Type: application/json` y el campo `password`. Una cuenta normal
-puede cambiar su propia contraseña. Un administrador puede cambiar la de
-cualquier cuenta. La petición usa una sesión activa y el mismo origen que
-la web. El identificador de tu cuenta está en `user.id` de
-`GET /api/auth/session`.
-
-Usa una contraseña nueva de al menos doce caracteres y como máximo 72 bytes
-UTF-8. Una respuesta HTTP 200 confirma el cambio e invalida las sesiones
-anteriores, incluida la actual. Vuelve a `/login` con la contraseña nueva.
-Mantén las contraseñas reales fuera del README y del historial de Git.
+El comando normaliza el correo, exige una cuenta existente y cambia únicamente
+su rol a `admin`. No crea cuentas ni contraseñas. Repetirlo es seguro y confirma
+la promoción sin mostrar credenciales. Utiliza `MONGODB_URI` y `MONGODB_DB`.
+La siguiente operación protegida utiliza el rol nuevo, sin exigir otro acceso.
+Si no queda ningún administrador, registra una cuenta normal y ejecuta el mismo
+comando para recuperar la administración. No existe una ruta HTTP de promoción
+local. Los administradores también conservan la gestión mediante las API.
 
 ## Consultar cuentas
 
