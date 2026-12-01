@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Types } from "mongoose";
 import { dbConnect } from "@/server/persistence/connection";
 import { User, type UserRecord } from "@/server/persistence/user";
+import { isResetToken } from "@/shared/password-reset";
 
 export const RESET_LIFETIME_MINUTES = 30;
 const lifetimeMs = RESET_LIFETIME_MINUTES * 60_000;
@@ -57,7 +58,7 @@ export async function issueResetToken(account: Account): Promise<string | null> 
 }
 
 export async function findResetChallenge(token: unknown): Promise<Challenge | null> {
-  if (typeof token !== "string" || token.length !== 89 || !/^[a-f0-9]{24}\.[a-f0-9]{64}$/.test(token)) return null;
+  if (!isResetToken(token)) return null;
   const [id, secret] = token.split(".");
   const digest = digestSecret(secret);
   await dbConnect();

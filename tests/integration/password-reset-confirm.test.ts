@@ -59,6 +59,9 @@ it("preserves a valid token on password errors and revokes both legacy sessions 
   const snapshot = (await findResetAccount(account.email))!;
   const token = (await issueResetToken(snapshot))!;
   const otherToken = (await issueResetToken(snapshot))!;
+  const beforeNavigation = await User.collection.findOne({ _id: account._id });
+  expect((await fetch(`${app.baseUrl}/reset-password#token=${token}`)).status).toBe(200);
+  expect(await User.collection.findOne({ _id: account._id })).toEqual(beforeNavigation);
   for (const password of ["short", "🐱".repeat(19), oldPassword]) {
     const response = await confirm(token, password);
     expect(response.status).toBe(400);
