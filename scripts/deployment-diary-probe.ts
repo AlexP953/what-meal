@@ -3,8 +3,12 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
 import { authClient } from "../tests/helpers/app";
 import type { ListedMeal, PublicMeal } from "../src/shared/meal";
+import { snapshotSchema } from "./deployment-diary-snapshot";
 
 const fixture = { name: "Deployment test meal", type: "lunch", date: "2024-02-29", reaction: "good" };
+const removable = { name: "Deployment test meal to remove", type: "dinner", date: "2024-03-01", reaction: "bad" };
+const changes = { name: "Updated deployment test meal", reaction: "neutral", notes: "Persistence check" };
+const collection = "/api/meals";
 
 async function json<T>(response: Response, status: number): Promise<T> {
   assert.equal(response.status, status);
@@ -20,50 +24,104 @@ async function main() {
     throw new Error("Use --disposable seed|read https://host snapshot.json with certificate validation enabled.");
   }
 
-  const secrets = mode === "seed"
-    ? { email: `deployment-probe-${randomUUID()}@example.com`, password: randomBytes(32).toString("hex") }
-    : JSON.parse(await readFile(snapshot, "utf8")) as { email: string; password: string; meal?: PublicMeal };
+  const expected = mode === "read" ? snapshotSchema.parse(JSON.parse(await readFile(snapshot, "utf8"))) : undefined;
+  const email = expected?.email ?? `deployment-probe-${randomUUID()}@example.com`;
+  const password = expected?.password ?? randomBytes(32).toString("hex");
   const client = authClient(url.origin);
-  const anonymous = await json<{ code: string }>(await client.request("/api/meals"), 401);
+  const anonymous = await json<{ code: string }>(await client.request(collection), 401);
   assert.equal(anonymous.code, "UNAUTHORIZED");
 
   if (mode === "seed") {
-    await json(await client.request("/api/users", {
+    assert.equal((await client.request("/register")).status, 200);
+    const account = await json<{ role: string }>(await client.request("/api/users", {
       method: "POST",
       headers: { "content-type": "application/json", origin: url.origin },
-      body: JSON.stringify(secrets),
+      body: JSON.stringify({ email, password }),
     }), 201);
+    assert.equal(account.role, "user");
   }
 
-  const signIn = await client.signIn(secrets.email, secrets.password, "https://foreign.example/meals");
+  const signIn = await client.signIn(email, password, "https://foreign.example/meals");
   const sessionCookie = signIn.headers.getSetCookie().find(cookie => cookie.startsWith("__Secure-authjs.session-token="));
   assert.ok(sessionCookie?.split(";").some(attribute => attribute.trim().toLowerCase() === "secure"));
   const redirect = await json<{ url: string }>(signIn, 200);
   assert.equal(new URL(redirect.url).origin, url.origin);
-  const session = await json<{ user: { id: string } }>(await client.request("/api/auth/session"), 200);
+  const session = await json<{ user: { id: string; role: string } }>(await client.request("/api/auth/session"), 200);
   assert.ok(session.user?.id);
+  assert.equal(session.user.role, "user");
+  assert.equal((await client.request("/meals")).status, 200);
 
-  const write = (origin: string) => client.request("/api/meals", {
-    method: "POST",
-    headers: { "content-type": "application/json", origin },
-    body: JSON.stringify(fixture),
+  const write = (path: string, method: "POST" | "PATCH", body: object, origin = url.origin) => client.request(path, {
+    method, headers: { "content-type": "application/json", origin }, body: JSON.stringify(body),
   });
-  const forbidden = await json<{ code: string }>(await write("https://foreign.example"), 403);
-  assert.equal(forbidden.code, "FORBIDDEN_ORIGIN");
+  const list = async (query = "") => json<ListedMeal[]>(await client.request(collection + query), 200);
+  let id: string;
+  let deletedId: string | undefined;
+  if (expected) {
+    id = expected.meal.id;
+    deletedId = expected.deletedId;
+  } else {
+    const forbidden = await json<{ code: string }>(await write(collection, "POST", fixture, "https://foreign.example"), 403);
+    assert.equal(forbidden.code, "FORBIDDEN_ORIGIN");
+    const first = await json<ListedMeal>(await write(collection, "POST", fixture), 201);
+    const second = await json<ListedMeal>(await write(collection, "POST", removable), 201);
+    id = first.id;
+    deletedId = second.id;
+    const initial = await list();
+    assert.deepEqual(initial.map(({ id, user, name, type, date, reaction }) => ({ id, user, name, type, date, reaction })), [
+      { ...removable, id: deletedId, user: session.user.id },
+      { ...fixture, id, user: session.user.id },
+    ]);
+    for (const [query, ids] of [
+      ["?type=lunch", [id]],
+      ["?reaction=bad", [deletedId]],
+      ["?dateFrom=2024-03-01", [deletedId]],
+      ["?dateTo=2024-02-29", [id]],
+      ["?type=lunch&reaction=good&dateFrom=2024-02-29&dateTo=2024-02-29", [id]],
+      ["?type=dinner&reaction=good&dateFrom=2024-02-29&dateTo=2024-02-29", []],
+      ["?type=lunch&reaction=bad&dateFrom=2024-02-29&dateTo=2024-02-29", []],
+      ["?type=lunch&reaction=good&dateFrom=2024-03-01", []],
+      ["?type=lunch&reaction=good&dateTo=2024-02-28", []],
+    ] as const) {
+      assert.deepEqual((await list(query)).map(item => item.id), ids);
+    }
+    await json(await write(`${collection}/${id}`, "PATCH", changes), 200);
+    assert.equal((await client.request(`${collection}/${deletedId}`, {
+      method: "DELETE", headers: { origin: url.origin },
+    })).status, 200);
+  }
 
-  const expected = "meal" in secrets ? secrets.meal : undefined;
-  const id = mode === "seed" ? (await json<ListedMeal>(await write(url.origin), 201)).id : expected?.id;
-  assert.ok(id);
-  const { meal } = await json<{ meal: PublicMeal }>(await client.request(`/api/meals/${id}`), 200);
-  const meals = await json<ListedMeal[]>(await client.request("/api/meals"), 200);
-  assert.ok(meals.some(item => item.id === id && item.user === session.user.id));
+  const { meal } = await json<{ meal: PublicMeal }>(await client.request(`${collection}/${id}`), 200);
+  const meals = await list();
   assert.equal(meal.userId, session.user.id);
-  for (const [key, value] of Object.entries(fixture)) assert.equal(meal[key as keyof PublicMeal], value);
+  if (expected) {
+    assert.deepEqual(meal, expected.meal);
+  } else {
+    for (const [key, value] of Object.entries({ ...fixture, ...changes })) {
+      assert.equal(meal[key as keyof PublicMeal], value);
+    }
+  }
+  if (deletedId) {
+    assert.deepEqual(meals.map(item => [item.id, item.user, item.name, item.reaction]), [
+      [id, session.user.id, meal.name, meal.reaction],
+    ]);
+    const missing = await json<{ code: string }>(await client.request(`${collection}/${deletedId}`), 404);
+    assert.equal(missing.code, "MEAL_NOT_FOUND");
+  } else {
+    assert.ok(meals.some(item => item.id === id && item.user === session.user.id));
+  }
+
+  assert.equal((await client.signOut()).status, 200);
+  assert.equal(await json(await client.request("/api/auth/session"), 200), null);
+  const signedOut = await json<{ code: string }>(await client.request(collection), 401);
+  assert.equal(signedOut.code, "UNAUTHORIZED");
+  const diary = await client.request("/meals");
+  assert.equal(diary.status, 307);
+  assert.equal(new URL(diary.headers.get("location") ?? "", url.origin).href, url.origin + "/login");
 
   if (mode === "seed") {
-    await writeFile(snapshot, JSON.stringify({ ...secrets, meal }), { mode: 0o600, flag: "wx" });
-  } else {
-    assert.deepEqual(meal, expected);
+    const saved = snapshotSchema.parse({ version: 2, email, password, meal, deletedId });
+    await writeFile(snapshot, JSON.stringify(saved), { mode: 0o600, flag: "wx" });
   }
   console.log(`Deployment diary probe ${mode} passed.`);
 }

@@ -1,6 +1,15 @@
 # What Meal
 
-Aplicación Next.js con React, TypeScript, Auth.js y MongoDB.
+What Meal es un diario de comidas. Puedes registrar qué comiste, cuándo y
+cómo te sentó, filtrar las entradas y volver a consultarlas en otra sesión.
+La aplicación usa Next.js, React, TypeScript, Auth.js y MongoDB.
+
+- [Instalación desde cero](#instalación-desde-cero)
+- [Cuentas y datos de prueba](#cuentas-y-datos-de-prueba)
+- [Publicación y diagnóstico en Vercel](#publicación-en-vercel)
+- [Despliegue HTTPS con Docker y Caddy](#despliegue-https)
+- [Verificación del acceso](#verificación-del-acceso)
+- [Guía técnica de persistencia y API](docs/persistence.md)
 
 ## Instalación desde cero
 
@@ -59,6 +68,44 @@ Utiliza Node.js **24.22.3 LTS** y npm **11.19.1**, distribuido con esa versión.
 Con nvm, ejecuta `nvm install` y `nvm use`. Comprueba `node --version` y
 `npm --version` antes de ejecutar `npm ci`. El archivo de bloqueo se versiona.
 No utilices `--force` ni `--legacy-peer-deps`.
+
+## Cuentas y datos de prueba
+
+Usa estos ejemplos en local o en un entorno de pruebas con su propia base.
+`npm run db:prepare` prepara la base vacía. Crea cada cuenta desde
+`http://localhost:3000/register` o desde `/register` en el entorno elegido.
+Genera una contraseña distinta para cada cuenta con `openssl rand -hex 16`
+y guárdala en tu gestor de contraseñas. Después entra desde `/login`.
+
+| Correo de ejemplo | Nombre de ejemplo | Rol esperado | Uso |
+| --- | --- | --- | --- |
+| `diario@example.com` | Diario de prueba | `user` | Completar el recorrido y comprobar la persistencia |
+| `otra-cuenta@example.com` | Segunda cuenta | `user` | Confirmar que el diario propio empieza vacío |
+
+Las dos cuentas nacen con rol `user`. Para producción, usa un correo que
+controles y una contraseña exclusiva del entorno. Si ya usaste un correo de
+ejemplo en tu base de pruebas, inicia sesión con esa cuenta o elige otro correo.
+
+Con la primera cuenta puedes probar el diario con estas entradas:
+
+| Nombre | Fecha | Tipo | Reacción |
+| --- | --- | --- | --- |
+| Avena con pera | 2026-05-06 | Desayuno | Bien |
+| Ensalada de garbanzos | 2026-05-07 | Comida | Neutral |
+
+Aplica los filtros **Desayuno**, **Bien** y el intervalo del 6 al 6 de mayo
+de 2026. Debe aparecer solo la avena. Limpia los filtros, cambia el nombre a
+**Avena con pera y canela** y elimina la ensalada. Cierra sesión y vuelve a
+entrar. La avena debe conservar el nombre nuevo y la ensalada debe seguir
+ausente. Con la segunda cuenta, el diario debe estar vacío.
+
+Las pruebas automatizadas crean sus propias cuentas y bases temporales.
+Con MongoDB local en marcha, ejecuta estas pruebas para verificar el registro,
+el acceso y las operaciones del diario.
+
+```bash
+npm run test:integration -- tests/integration/access-http.test.ts tests/integration/meals-http.test.ts
+```
 
 ## Primer administrador y recuperación
 
@@ -206,6 +253,106 @@ incluyen. La revisión de accesibilidad continúa siendo una comprobación de in
 Solo se excluyen archivos generados. No se admiten advertencias de lint.
 [Configuración oficial](https://nextjs.org/docs/app/api-reference/config/eslint#using-the-plugin-directly).
 
+## Publicación en Vercel
+
+Importa el repositorio en Vercel con el preset **Next.js** y selecciona la rama
+de producción en la configuración del proyecto. `package.json` selecciona
+Node.js 24.x para Vercel. CI usa el parche exacto de `.nvmrc`.
+[Versiones de Node.js en Vercel](https://vercel.com/docs/functions/runtimes/node-js/node-js-versions).
+
+En **Settings → Environment Variables**, configura cada entorno por separado.
+
+| Variable | Production | Preview |
+| --- | --- | --- |
+| `AUTH_URL` | Origen HTTPS del dominio público de producción | Origen HTTPS estable de la rama de pruebas |
+| `AUTH_SECRET` | Secreto propio de producción | Secreto distinto para pruebas |
+| `MONGODB_URI` | Conexión privada a MongoDB persistente, accesible desde Vercel | Conexión privada con acceso exclusivo a la base de pruebas |
+| `MONGODB_DB` | Nombre de la base de producción | Nombre de una base aislada con datos ficticios |
+| `NEXT_PUBLIC_NOTIFICATIONS_ENABLED` | `false` | `false` |
+
+Usa el mismo origen para abrir la web, iniciar sesión y guardar comidas.
+`AUTH_URL` incluye el esquema y el dominio, por ejemplo
+`https://comidas.example.com`, sin ruta ni barra final. Para Preview, limita
+las variables a la rama probada y usa su URL de rama o un dominio asignado a ella.
+Para desarrollo local, guarda los valores de `.env.example` en `.env.local` y
+genera un secreto local. Los cambios de variables se aplican al siguiente
+despliegue de cada entorno.
+[Entornos de Vercel](https://vercel.com/docs/deployments/environments).
+
+Antes de probar cada entorno, ejecuta `npm ci` en un equipo autorizado para
+conectar con su MongoDB. Carga `MONGODB_URI` y `MONGODB_DB` de ese entorno en la
+sesión de terminal y ejecuta `npm run db:prepare`. Comprueba que imprime
+`Database prepared.`. Puedes repetirlo para crear índices ausentes y conservar
+los documentos existentes. Comprueba que el proveedor de MongoDB permite las
+conexiones de Vercel y conserva la misma base al volver a desplegar.
+
+### Prueba HTTPS en un entorno desechable
+
+Asigna a `AUTH_URL` el origen HTTPS del entorno desechable accesible desde
+la terminal. Ejecuta `curl -q -sS -i "$AUTH_URL/api/meals"` sin cookies.
+HTTP 401 con el código JSON `UNAUTHORIZED` confirma que la petición llega a
+What Meal y que el diario pide autenticación. Si recibes una redirección o
+una página de acceso de Vercel, usa otro origen de ensayo accesible desde
+la terminal.
+[Protección de despliegues en Vercel](https://vercel.com/docs/deployment-protection).
+
+Desde la raíz del repositorio, con las dependencias instaladas:
+
+```bash
+scratch=$(mktemp -d)
+node --import tsx scripts/deployment-diary-probe.ts --disposable seed "$AUTH_URL" "$scratch/diary.json"
+node --import tsx scripts/deployment-diary-probe.ts --disposable read "$AUTH_URL" "$scratch/diary.json"
+```
+
+`seed` registra una cuenta normal, crea dos comidas ficticias, comprueba los
+filtros, edita una y borra la otra. `read` inicia una sesión nueva y verifica la
+edición guardada y la ausencia de la comida eliminada. Ambos modos comprueban
+la cookie segura y el acceso tras cerrar sesión. Para probar persistencia
+entre despliegues, ejecuta `seed` antes de actualizar y `read` después con la
+misma base y el mismo archivo. Cada modo imprime `Deployment diary probe <modo> passed.`.
+`read` también admite archivos anteriores sin versión. Si el archivo carece
+de `deletedId`, comprueba que la comida registrada sigue guardada. Para
+verificar también el borrado, genera un archivo nuevo con `seed`. Guarda el
+archivo en privado y elimínalo al terminar porque contiene las credenciales ficticias.
+
+### Aceptación en la URL pública
+
+1. Abre [What Meal en Vercel](https://what-meal.vercel.app) en una ventana
+   privada. Crea una cuenta normal con un correo que controles y datos de
+   prueba, y abre `/login` con la contraseña elegida.
+2. Añade las dos entradas de [cuentas y datos de prueba](#cuentas-y-datos-de-prueba).
+   Comprueba que la combinación de filtros muestra solo una comida.
+3. Limpia los filtros, edita la avena y elimina la ensalada. Confirma ambos
+   cambios en la lista.
+4. Cierra sesión y abre `/meals`. Comprueba que vuelve a pedir autenticación.
+5. Inicia sesión de nuevo con la misma cuenta. Comprueba que la comida editada
+   conserva sus cambios y que la eliminada sigue ausente.
+
+### Diagnóstico de registro y acceso en Vercel
+
+Comprueba estas rutas sin iniciar sesión. Usa el origen público configurado
+en `AUTH_URL`.
+
+```bash
+origin=https://what-meal.vercel.app
+for route in /register /api/auth/csrf /api/auth/session /api/meals; do
+  curl -q -sS -o /dev/null -w '%{http_code} %{url_effective}\n' "$origin$route"
+done
+```
+
+| Comprobación | Resultado esperado | Si falla |
+| --- | --- | --- |
+| Abrir `/register` | HTTP 200 | Revisa el dominio y el despliegue activo en Vercel |
+| Consultar `/api/auth/csrf` y `/api/auth/session` | HTTP 200 en ambas rutas | Revisa los registros de Production y la presencia y validez de `AUTH_SECRET` |
+| Consultar `/api/meals` sin sesión | HTTP 401 | Si devuelve 503, revisa los registros de autenticación y persistencia antes de atribuirlo a MongoDB |
+| Registrar una cuenta nueva | Confirmación en `/login` | Si llegas al límite de registro, espera el tiempo indicado en `Retry-After` |
+| Registrar o guardar con autenticación disponible | Cuenta o comida guardada | Si falla la escritura, revisa `AUTH_URL`, el origen de la petición y la conectividad y preparación de MongoDB |
+
+En Vercel, abre el proyecto y consulta **Logs** en **Production** mientras
+repites la petición. Si corriges una variable en **Settings → Environment
+Variables**, despliega de nuevo en Production y repite las comprobaciones
+antes de probar con la cuenta nueva.
+
 ## Despliegue HTTPS
 
 En un servidor Linux con Docker Engine y Compose 2.24 o posterior, usa un
@@ -302,7 +449,7 @@ node --import tsx scripts/deployment-diary-probe.ts --disposable seed "$AUTH_URL
 node --import tsx scripts/deployment-diary-probe.ts --disposable read "$AUTH_URL" "$scratch/diary.json"
 ```
 
-La prueba crea una cuenta y una comida ficticias. Conserva el archivo privado
+La prueba crea una cuenta y dos comidas ficticias. Conserva el archivo privado
 si vas a comparar el diario tras una actualización o restauración. El archivo
 contiene las credenciales de la cuenta ficticia y los datos esperados. Elimínalo
 cuando termines y registra solo el resultado de las comprobaciones.
