@@ -382,13 +382,27 @@ done
 | Abrir `/register` | HTTP 200 | Revisa el dominio y el despliegue activo en Vercel |
 | Consultar `/api/auth/csrf` y `/api/auth/session` | HTTP 200 en ambas rutas | Revisa los registros de Production y la presencia y validez de `AUTH_SECRET` |
 | Consultar `/api/meals` sin sesión | HTTP 401 | Si devuelve 503, revisa los registros de autenticación y persistencia antes de atribuirlo a MongoDB |
+| Recibir `403 FORBIDDEN_ORIGIN` desde una URL de despliegue | El registro exige el origen de `AUTH_URL` | Repite el registro desde el dominio público configurado |
 | Registrar una cuenta nueva | Confirmación en `/login` | Si llegas al límite de registro, espera el tiempo indicado en `Retry-After` |
 | Registrar o guardar con autenticación disponible | Cuenta o comida guardada | Si falla la escritura, revisa `AUTH_URL`, el origen de la petición y la conectividad y preparación de MongoDB |
 
-En Vercel, abre el proyecto y consulta **Logs** en **Production** mientras
-repites la petición. Si corriges una variable en **Settings → Environment
-Variables**, despliega de nuevo en Production y repite las comprobaciones
-antes de probar con la cuenta nueva.
+En Vercel, abre **Deployments** y comprueba qué despliegue de **Production**
+sirve el dominio público. En **Logs**, filtra por ese despliegue y por las rutas
+`/api/users` y `/api/auth/callback/credentials` mientras repites la petición.
+Los fallos de persistencia se registran en el servidor con `name`, `code` y
+`message`. El mensaje de diagnóstico usa texto fijo sin datos de la conexión
+ni de la cuenta.
+
+| Diagnóstico del servidor | Comprobación |
+| --- | --- |
+| `DatabaseConfigError` | En **Settings → Environment Variables**, comprueba que la variable indicada existe para **Production** y tiene el formato esperado. |
+| `MongoDB authentication failed` | En **Atlas → Database Access**, verifica el usuario de base de datos de Cluster0 y la codificación de caracteres reservados de la URI. |
+| Código `13` | En **Atlas → Database Access**, comprueba los permisos de lectura y escritura del usuario en `whatmeal` y confirma `MONGODB_DB=whatmeal`. |
+| Fallo de selección, DNS o red | Comprueba que la URI apunta a Cluster0 y revisa la conectividad y la lista de acceso de red de Atlas. |
+
+Si corriges una variable, crea un nuevo despliegue de **Production** y confirma
+que sirve el dominio público. Después registra una cuenta de prueba, inicia
+sesión con ella y abre `/meals` para comprobar la sesión.
 
 ## Despliegue HTTPS
 

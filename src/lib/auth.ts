@@ -8,6 +8,7 @@ import { verifySessionAccount } from "@/server/session-account";
 import { applicationOrigin } from "@/server/request-origin";
 import { apiError } from "@/server/http-errors";
 import { adaptAuthResponse, withoutSessionCookie, type LoginFailure } from "@/server/auth-response";
+import { reportPersistenceOperationFailure } from "@/server/persistence/connection";
 
 class AccessUnavailable extends CredentialsSignin { code = "persistence_unavailable"; }
 class AccessLimited extends CredentialsSignin {
@@ -60,6 +61,7 @@ async function handleAuth(request: NextRequest) {
               loginFailure = { status: 429, retryAfter: error.retryAfter };
               throw new AccessLimited(error.retryAfter);
             }
+            reportPersistenceOperationFailure(error);
             failUnavailable();
           }
         },

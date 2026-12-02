@@ -7,6 +7,7 @@ import { requireSession, isAdmin, forbid } from "@/lib/authz";
 import { reserveAccess } from "@/server/access-limits";
 import { accountError, apiError, readJson } from "@/server/http-errors";
 import { checkMutationOrigin } from "@/server/request-origin";
+import { reportPersistenceOperationFailure } from "@/server/persistence/connection";
 
 export async function POST(req: Request) {
   const originError = checkMutationOrigin(req);
@@ -32,7 +33,9 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (error) {
-    return accountError(error);
+    const response = accountError(error);
+    if (response.status >= 500) reportPersistenceOperationFailure(error);
+    return response;
   }
 }
 

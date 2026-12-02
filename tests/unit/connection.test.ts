@@ -41,13 +41,19 @@ it("shares the exact pending promise and one attempt across module reloads", asy
 
 it("clears a rejected attempt and retries with current configuration", async () => {
   const attempt = Promise.withResolvers<typeof mongoose>();
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
   const connect = vi.spyOn(mongoose, "connect").mockReturnValueOnce(attempt.promise)
     .mockResolvedValueOnce(mongoose);
   const { dbConnect } = await import("@/server/persistence/connection");
   const first = dbConnect();
   const rejection = expect(first).rejects.toThrow(/^MongoDB connection failed$/);
-  attempt.reject(new Error("private connection details"));
+  attempt.reject(Object.assign(new Error("private connection details"), {
+    name: "private-user", code: "private-password",
+  }));
   await rejection;
+  expect(log).toHaveBeenCalledExactlyOnceWith({
+    name: "Error", code: null, message: "Unexpected error in persistence path",
+  });
   expect(mongoGlobal.whatMealMongo?.pending).toBeNull();
   vi.stubEnv("MONGODB_URI", "mongodb://localhost:27018");
   vi.stubEnv("MONGODB_DB", "whatmeal_test_retry");
@@ -58,6 +64,56 @@ it("clears a rejected attempt and retries with current configuration", async () 
   expect(connect).toHaveBeenLastCalledWith("mongodb://localhost:27018", expect.objectContaining({
     dbName: "whatmeal_test_retry",
   }));
+});
+
+it("keeps an authentication code copied into a Mongoose selection error", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const error = Object.assign(
+    new mongoose.Error.MongooseServerSelectionError("bad auth at mongodb+srv://private-host"),
+    { code: 8000 },
+  );
+  vi.spyOn(mongoose, "connect").mockRejectedValue(error);
+  const { dbConnect } = await import("@/server/persistence/connection");
+
+  await expect(dbConnect()).rejects.toThrow(/^MongoDB connection failed$/);
+  expect(log).toHaveBeenCalledExactlyOnceWith({
+    name: "MongooseServerSelectionError", code: 8000, message: "MongoDB authentication failed",
+  });
+});
+
+it("logs an Atlas authentication failure once without raw driver details", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const error = new mongoose.mongo.MongoServerError({
+    code: 8000, message: "bad auth for private-user with private-password at mongodb+srv://private-host",
+  });
+  vi.spyOn(mongoose, "connect").mockRejectedValue(error);
+  const { dbConnect } = await import("@/server/persistence/connection");
+
+  await Promise.all([
+    expect(dbConnect()).rejects.toThrow(/^MongoDB connection failed$/),
+    expect(dbConnect()).rejects.toThrow(/^MongoDB connection failed$/),
+  ]);
+  expect(log).toHaveBeenCalledExactlyOnceWith({
+    name: "MongoServerError", code: 8000, message: "MongoDB authentication failed",
+  });
+});
+
+it.each([
+  ["MONGODB_URI", "", "is missing"],
+  ["MONGODB_URI", "private-connection-details", "is invalid"],
+  ["MONGODB_DB", "", "is missing"],
+  ["MONGODB_DB", "invalid private database", "is invalid"],
+])("logs safe configuration details for %s when its value is %j", async (variable, value, reason) => {
+  vi.stubEnv(variable, value);
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const connect = vi.spyOn(mongoose, "connect");
+  const { dbConnect } = await import("@/server/persistence/connection");
+
+  expect(() => dbConnect()).toThrow(`Invalid or missing ${variable}`);
+  expect(connect).not.toHaveBeenCalled();
+  expect(log).toHaveBeenCalledExactlyOnceWith({
+    name: "DatabaseConfigError", code: variable, message: `${variable} ${reason}`,
+  });
 });
 
 it("reuses an established connection without another attempt", async () => {

@@ -8,18 +8,26 @@ function invalid(name: string): never {
   throw new Error(`Invalid or missing ${name}`);
 }
 
+export class DatabaseConfigError extends Error {
+  constructor(readonly variable: "MONGODB_URI" | "MONGODB_DB", readonly reason: "missing" | "invalid") {
+    super(`Invalid or missing ${variable}`);
+    this.name = "DatabaseConfigError";
+  }
+}
+
 export function getDatabaseConfig(env: Environment = process.env) {
   const uri = env.MONGODB_URI;
-  if (!uri) invalid("MONGODB_URI");
+  if (!uri) throw new DatabaseConfigError("MONGODB_URI", "missing");
   try {
     // Construction parses options only. DNS and sockets require connect().
     // https://www.mongodb.com/docs/drivers/node/current/connect/mongoclient/
     new mongo.MongoClient(uri);
   } catch {
-    invalid("MONGODB_URI");
+    throw new DatabaseConfigError("MONGODB_URI", "invalid");
   }
   const dbName = env.MONGODB_DB;
-  if (!dbName || !/^[a-zA-Z0-9_-]{1,63}$/.test(dbName)) invalid("MONGODB_DB");
+  if (!dbName) throw new DatabaseConfigError("MONGODB_DB", "missing");
+  if (!/^[a-zA-Z0-9_-]{1,63}$/.test(dbName)) throw new DatabaseConfigError("MONGODB_DB", "invalid");
   return { uri, dbName };
 }
 
