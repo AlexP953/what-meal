@@ -29,6 +29,14 @@ it("uses the configured canonical origin without trusting forwarded headers", ()
   vi.stubEnv("AUTH_URL", "https://canonical.example");
   expect(checkMutationOrigin(request({ origin: "https://canonical.example" }))).toBeUndefined();
   expect(checkMutationOrigin(request({ origin: "https://whatmeal.example" }))?.status).toBe(403);
-  vi.stubEnv("AUTH_URL", "invalid");
-  expect(checkMutationOrigin(request())?.status).toBe(403);
+});
+it("reports invalid configured origins without logging their values", () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    vi.stubEnv("AUTH_URL", "invalid private-user:private-password");
+    expect(checkMutationOrigin(request())?.status).toBe(403);
+    expect(log).toHaveBeenCalledExactlyOnceWith({
+      name: "ConfigurationError", code: "AUTH_URL_INVALID", message: "AUTH_URL is invalid",
+    });
+  } finally { log.mockRestore(); }
 });

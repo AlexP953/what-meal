@@ -1,17 +1,13 @@
 import "server-only";
 import mongoose from "mongoose";
 import { getDatabaseConfig } from "@/server/config";
+import { DatabaseConnectionError } from "@/server/access-diagnostics";
+
+export { DatabaseConnectionError } from "@/server/access-diagnostics";
 
 type Cache = { pending: Promise<typeof mongoose> | null };
 const mongoGlobal = globalThis as typeof globalThis & { whatMealMongo?: Cache };
 const cache = mongoGlobal.whatMealMongo ??= { pending: null };
-
-export class DatabaseConnectionError extends Error {
-  constructor() {
-    super("MongoDB connection failed");
-    this.name = "DatabaseConnectionError";
-  }
-}
 
 export function dbConnect(): Promise<typeof mongoose> {
   if (mongoose.connection.readyState === 1) return Promise.resolve(mongoose);
@@ -24,7 +20,7 @@ export function dbConnect(): Promise<typeof mongoose> {
     serverSelectionTimeoutMS: 5000,
   }).then(
     (connection) => { cache.pending = null; return connection; },
-    () => { cache.pending = null; throw new DatabaseConnectionError(); },
+    (error: unknown) => { cache.pending = null; throw new DatabaseConnectionError(error); },
   );
   return cache.pending;
 }

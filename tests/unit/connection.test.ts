@@ -60,6 +60,54 @@ it("clears a rejected attempt and retries with current configuration", async () 
   }));
 });
 
+it("keeps a safe diagnosis when a connection error is wrapped", async () => {
+  const credentials = "mongodb+srv://private-user:private-password@cluster.example.test/";
+  const failure = new mongoose.mongo.MongoServerError({ code: 8000, message: `bad auth: ${credentials}` });
+  vi.spyOn(mongoose, "connect").mockRejectedValue(failure);
+  const { dbConnect } = await import("@/server/persistence/connection");
+  const { logAccessError } = await import("@/server/access-diagnostics");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  await dbConnect().catch(logAccessError);
+
+  expect(log).toHaveBeenCalledExactlyOnceWith({
+    name: "MongoServerError", code: 8000, message: "MongoDB authentication failed",
+  });
+});
+
+it("reports DNS failures nested inside Mongoose server selection errors", async () => {
+  const dns = Object.assign(new Error("private-host.example.test"), { code: "ENOTFOUND" });
+  const network = new mongoose.mongo.MongoNetworkError("private connection details", { cause: dns });
+  const selection = Object.assign(new mongoose.Error.MongooseServerSelectionError("private topology details"), {
+    reason: { error: network },
+  });
+  vi.spyOn(mongoose, "connect").mockRejectedValue(selection);
+  const { dbConnect } = await import("@/server/persistence/connection");
+  const { logAccessError } = await import("@/server/access-diagnostics");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  await dbConnect().catch(logAccessError);
+
+  expect(log).toHaveBeenCalledExactlyOnceWith({
+    name: "Error", code: "ENOTFOUND", message: "MongoDB DNS resolution failed",
+  });
+});
+
+it.each([
+  [undefined, "MONGODB_URI_MISSING", "MONGODB_URI is missing"],
+  ["https://private-user:private-password@example.test", "MONGODB_URI_INVALID", "MONGODB_URI is invalid"],
+])("distinguishes missing and invalid MongoDB URIs", async (uri, code, message) => {
+  vi.stubEnv("MONGODB_URI", uri);
+  const { dbConnect } = await import("@/server/persistence/connection");
+  const { logAccessError } = await import("@/server/access-diagnostics");
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+  try { await dbConnect(); }
+  catch (error) { logAccessError(error); }
+
+  expect(log).toHaveBeenCalledExactlyOnceWith({ name: "ConfigurationError", code, message });
+});
+
 it("reuses an established connection without another attempt", async () => {
   vi.spyOn(mongoose.connection, "readyState", "get").mockReturnValue(1);
   const connect = vi.spyOn(mongoose, "connect");

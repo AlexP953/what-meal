@@ -1,6 +1,6 @@
 import NextAuth, { AuthError, CredentialsSignin } from "next-auth";
 import type { NextRequest } from "next/server";
-import { getAuthConfig } from "@/server/config";
+import { ConfigurationError, getAuthConfig } from "@/server/config";
 import Credentials from "next-auth/providers/credentials";
 import { authConfig } from "./auth.config";
 import { limitedCredentials, LoginLimitError } from "@/server/login-access";
@@ -8,6 +8,7 @@ import { verifySessionAccount } from "@/server/session-account";
 import { applicationOrigin } from "@/server/request-origin";
 import { apiError } from "@/server/http-errors";
 import { adaptAuthResponse, withoutSessionCookie, type LoginFailure } from "@/server/auth-response";
+import { logAccessError } from "@/server/access-diagnostics";
 
 class AccessUnavailable extends CredentialsSignin { code = "persistence_unavailable"; }
 class AccessLimited extends CredentialsSignin {
@@ -15,7 +16,20 @@ class AccessLimited extends CredentialsSignin {
 }
 
 async function handleAuth(request: NextRequest) {
+  try {
+    return await respondToAuth(request);
+  } catch (error) {
+    if (error instanceof ConfigurationError) logAccessError(error);
+    throw error;
+  }
+}
+
+async function respondToAuth(request: NextRequest) {
   const origin = applicationOrigin(request);
+  const legacyUrl = process.env.NEXTAUTH_URL;
+  if (process.env.AUTH_URL === undefined && legacyUrl && !URL.canParse(legacyUrl)) {
+    throw new ConfigurationError("NEXTAUTH_URL", "invalid");
+  }
   let loginFailure: LoginFailure | undefined;
   let sessionUnavailable = false;
   function failUnavailable(): never {
@@ -60,6 +74,7 @@ async function handleAuth(request: NextRequest) {
               loginFailure = { status: 429, retryAfter: error.retryAfter };
               throw new AccessLimited(error.retryAfter);
             }
+            logAccessError(error);
             failUnavailable();
           }
         },

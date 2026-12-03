@@ -1,6 +1,7 @@
 import "server-only";
 import { dbConnect } from "@/server/persistence/connection";
 import { User } from "@/server/persistence/user";
+import { logAccessError } from "@/server/access-diagnostics";
 import type { UserRole } from "@/shared/user";
 
 type AccountIdentity = { id: string; email: string; name: string | null; role: UserRole };
@@ -13,7 +14,8 @@ export async function verifySessionAccount(id: unknown, version: unknown): Promi
     const user = await User.findById(id).select("email name role +authVersion").lean();
     if (!user || (user.authVersion === undefined ? 0 : user.authVersion) !== version || !["user", "admin"].includes(user.role)) return { status: "invalid" };
     return { status: "valid", user: { id: String(user._id), email: user.email, name: user.name ?? null, role: user.role } };
-  } catch {
+  } catch (error) {
+    logAccessError(error);
     return { status: "unavailable" };
   }
 }

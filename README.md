@@ -385,10 +385,25 @@ done
 | Registrar una cuenta nueva | Confirmación en `/login` | Si llegas al límite de registro, espera el tiempo indicado en `Retry-After` |
 | Registrar o guardar con autenticación disponible | Cuenta o comida guardada | Si falla la escritura, revisa `AUTH_URL`, el origen de la petición y la conectividad y preparación de MongoDB |
 
-En Vercel, abre el proyecto y consulta **Logs** en **Production** mientras
-repites la petición. Si corriges una variable en **Settings → Environment
-Variables**, despliega de nuevo en Production y repite las comprobaciones
-antes de probar con la cuenta nueva.
+En Vercel, abre el despliegue **Production** que sirve el dominio principal.
+Comprueba que se creó después del cambio de variables y filtra **Logs** por
+su ID y por la ruta de la petición. Repite el registro y el inicio de sesión.
+Los fallos de acceso registran `name`, `code` y un mensaje fijo en el servidor.
+
+| Diagnóstico del servidor | Comprobación |
+| --- | --- |
+| `MONGODB_URI_MISSING` o `MONGODB_URI_INVALID` | Comprueba que `MONGODB_URI` esté en Production y que use la URI SRV de Cluster0 con el usuario de Database Access. |
+| `MONGODB_DB_MISSING` o `MONGODB_DB_INVALID` | Comprueba que `MONGODB_DB` sea `whatmeal` en Production. |
+| `AUTH_SECRET_MISSING` o `AUTH_SECRET_INVALID` | Comprueba que Production tenga `AUTH_SECRET` o `NEXTAUTH_SECRET` con al menos 32 caracteres. |
+| `AUTH_URL_INVALID` | Comprueba que `AUTH_URL` apunte a `https://what-meal.vercel.app/`. |
+| `MongoDB authentication failed` | Verifica en Atlas el usuario de Database Access, la base de autenticación y la codificación de los caracteres reservados de la URI. |
+| Código MongoDB `13` | Verifica los permisos de lectura y escritura del usuario en la base `whatmeal`. |
+| Error de selección, red o DNS | Comprueba el host SRV, el estado del clúster y el acceso de red desde Vercel. |
+| HTTP 403 con `FORBIDDEN_ORIGIN` | Repite el registro en el dominio configurado en `AUTH_URL`. La comprobación de origen se ejecuta antes de consultar MongoDB. |
+
+Si corriges una variable en **Settings → Environment Variables**, redepliega en
+Production y repite las pruebas. Comprueba que el registro responda HTTP 201
+y que `/api/auth/session` devuelva el usuario después del inicio de sesión.
 
 ## Despliegue HTTPS
 

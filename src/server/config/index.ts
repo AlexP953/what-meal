@@ -4,22 +4,33 @@ import { emailSchema } from "@/lib/validations";
 
 type Environment = Record<string, string | undefined>;
 
+export class ConfigurationError extends Error {
+  constructor(
+    readonly variable: "MONGODB_URI" | "MONGODB_DB" | "AUTH_SECRET" | "AUTH_URL" | "NEXTAUTH_URL",
+    readonly problem: "missing" | "invalid",
+  ) {
+    super(`Invalid or missing ${variable}`);
+    this.name = "ConfigurationError";
+  }
+}
+
 function invalid(name: string): never {
   throw new Error(`Invalid or missing ${name}`);
 }
 
 export function getDatabaseConfig(env: Environment = process.env) {
   const uri = env.MONGODB_URI;
-  if (!uri) invalid("MONGODB_URI");
+  if (!uri) throw new ConfigurationError("MONGODB_URI", "missing");
   try {
     // Construction parses options only. DNS and sockets require connect().
     // https://www.mongodb.com/docs/drivers/node/current/connect/mongoclient/
     new mongo.MongoClient(uri);
   } catch {
-    invalid("MONGODB_URI");
+    throw new ConfigurationError("MONGODB_URI", "invalid");
   }
   const dbName = env.MONGODB_DB;
-  if (!dbName || !/^[a-zA-Z0-9_-]{1,63}$/.test(dbName)) invalid("MONGODB_DB");
+  if (!dbName) throw new ConfigurationError("MONGODB_DB", "missing");
+  if (!/^[a-zA-Z0-9_-]{1,63}$/.test(dbName)) throw new ConfigurationError("MONGODB_DB", "invalid");
   return { uri, dbName };
 }
 
@@ -27,7 +38,8 @@ export function getAuthConfig(env: Environment = process.env) {
   // Keep accepting the legacy Vercel variable while deployments migrate to
   // the AUTH_SECRET name used by this application.
   const secret = env.AUTH_SECRET || env.NEXTAUTH_SECRET;
-  if (!secret || secret.trim().length < 32) invalid("AUTH_SECRET");
+  if (!secret) throw new ConfigurationError("AUTH_SECRET", "missing");
+  if (secret.trim().length < 32) throw new ConfigurationError("AUTH_SECRET", "invalid");
   return { secret };
 }
 
