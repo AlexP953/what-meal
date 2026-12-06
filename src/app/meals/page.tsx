@@ -6,13 +6,14 @@ import { flushSync } from "react-dom";
 import MealFormDialog from "./MealFormDialog";
 import DiaryFiltersDialog from "./DiaryFiltersDialog";
 import DiaryDialog from "./DiaryDialog";
+import AccountSettingsDialog from "./AccountSettingsDialog";
 import { requestAccountDeletion, type DeletionError, type DeletionResult } from "./account-deletion-client";
 import { reactionLabels, typeLabels } from "./labels";
 import {
   applyDiaryChange, defaultDiaryFilters, formatMealDate, hasDiaryFilters, readDiary, watchDiaryExpiry,
   type DiaryChange, type DiaryFilters, type DiaryMeal, type DiarySnapshot,
 } from "./diary-client";
-import { FunnelIcon, Bars3Icon, PlusIcon, ChevronRightIcon } from "@heroicons/react/24/outline";
+import { FunnelIcon, Bars3Icon, PlusIcon, ChevronRightIcon, Cog6ToothIcon, ShieldCheckIcon, ArrowRightOnRectangleIcon } from "@heroicons/react/24/outline";
 import type { DiaryDraft, MealDraft } from "./diary-draft";
 import { holdDiaryLock, postAuth, readSession, sameSession, watchSessionChange, type SessionCheck, type VerifiedSession } from "../session-client";
 import SessionUnavailable from "./SessionUnavailable";
@@ -305,6 +306,7 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
   }, [captureRef, session, diary, request.filters, confirmation, reviewingMutation]);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
   const [accountConfirmation, setAccountConfirmation] = useState(false);
   const deletionError = deletionFailure?.error;
   const showAccountConfirmation = accountConfirmation || Boolean(deletionFailure && !deletionFailure.recheckRequested);
@@ -317,6 +319,10 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
   function closeAccountConfirmation() {
     clearDeletionError();
     setAccountConfirmation(false);
+  }
+  function openAccountSettings() {
+    setMenuOpen(false);
+    setAccountSettingsOpen(true);
   }
   const menuRef = useRef<HTMLDivElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -476,20 +482,25 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
             </button>
             {menuOpen && (
               <div id="diary-account-actions" className="diary-account-actions">
+                <p className="account-menu-label">Cuenta</p>
+                <button type="button" className="account-menu-item" onClick={openAccountSettings}>
+                  <Cog6ToothIcon aria-hidden="true" className="h-5 w-5" />
+                  Ajustes de cuenta
+                </button>
                 {session.role === "admin" && (
-                  <Link href="/admin/cuentas" prefetch={false} className="app-link">Consultar cuentas</Link>
+                  <Link href="/admin/cuentas" prefetch={false} className="account-menu-item">
+                    <ShieldCheckIcon aria-hidden="true" className="h-5 w-5" />
+                    Consultar cuentas
+                  </Link>
                 )}
-                {notificationsEnabled && <EnableNotifications userId={userId} onDone={() => {
-                  setMenuOpen(false);
+                {notificationsEnabled && <div className="account-menu-item account-menu-notifications"><EnableNotifications userId={userId} onDone={() => {
                   menuButton.current?.focus();
-                }} />}
-                <button type="button" onClick={() => void closeSession()} className="app-link">Cerrar sesión</button>
-                <button type="button" className="app-link" disabled={deletingAccount} onClick={() => {
-                  menuButton.current?.focus();
-                  setMenuOpen(false);
-                  clearDeletionError();
-                  setAccountConfirmation(true);
-                }}>Eliminar mi cuenta</button>
+                }} /></div>}
+                <div className="account-menu-divider" />
+                <button type="button" onClick={() => void closeSession()} className="account-menu-item">
+                  <ArrowRightOnRectangleIcon aria-hidden="true" className="h-5 w-5" />
+                  Cerrar sesión
+                </button>
               </div>
             )}
           </div>
@@ -601,6 +612,20 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
           </div>
         )}
       </div>
+
+      {accountSettingsOpen && (
+        <AccountSettingsDialog
+          userId={userId}
+          getFallbackFocus={getFallbackFocus}
+          onClose={() => setAccountSettingsOpen(false)}
+          onPasswordChanged={onCheckSession}
+          onRequestDelete={() => {
+            setAccountSettingsOpen(false);
+            clearDeletionError();
+            setAccountConfirmation(true);
+          }}
+        />
+      )}
 
       {showAccountConfirmation && (
         <DiaryDialog titleId="account-deletion-title" descriptionId="account-deletion-description" submitting={deletingAccount}

@@ -49,7 +49,7 @@ export default function RegisterPage() {
             aria-describedby={failure?.field === "password" ? "password-help registration-error" : "password-help"}
           />
           <p id="password-help" className="app-muted mt-2 text-sm">
-            Al menos 12 caracteres y máximo 72 bytes UTF-8. Las letras acentuadas y los emojis ocupan varios bytes.
+            Mínimo 12 caracteres.
           </p>
         </div>
         <button type="submit" disabled={!hydrated || loading} className="app-button app-button-primary">
