@@ -15,7 +15,7 @@ export default function MealFields({ meal, values, nameInvalid, dateInvalid }: {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label htmlFor="meal-date" className="min-w-0">
           Fecha
-          <input type="date" id="meal-date" name="date" defaultValue={values?.date ?? meal?.date} className="app-field" required
+          <input type="date" id="meal-date" name="date" defaultValue={values?.date ?? meal?.date} className="app-field app-date-field" required
             aria-invalid={dateInvalid} aria-describedby={dateInvalid ? "meal-form-error" : undefined} />
         </label>
 

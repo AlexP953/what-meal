@@ -64,7 +64,7 @@ export default function DiaryFiltersDialog({ filters, captureRef, getFallbackFoc
           {([{ field: "dateFrom", label: "Desde" }, { field: "dateTo", label: "Hasta" }] as const).map(({ field, label }) => (
             <label key={field} htmlFor={field}>
               {label}
-              <input type="date" id={field} className="app-field" value={draft[field]}
+              <input type="date" id={field} className="app-field app-date-field" value={draft[field]}
                 aria-invalid={Boolean(rangeError)} aria-describedby={rangeError ? "diary-filter-date-error" : undefined}
                 onChange={event => setDraft({ ...draft, [field]: event.target.value })} />
             </label>
