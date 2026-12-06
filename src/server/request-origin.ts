@@ -1,5 +1,6 @@
 import "server-only";
 import { apiError } from "@/server/http-errors";
+import { diagnosticRequestContext, logDiagnostic } from "@/server/diagnostics";
 
 export function applicationOrigin(request?: Request): string {
   if (!request && !process.env.AUTH_URL) throw new Error("AUTH_URL is required for server authentication");
@@ -14,10 +15,19 @@ export function applicationOrigin(request?: Request): string {
 export function checkMutationOrigin(request: Request) {
   let origin: string;
   try { origin = applicationOrigin(request); }
-  catch { return apiError(403, "FORBIDDEN_ORIGIN", "Origen no permitido"); }
+  catch (error) {
+    logDiagnostic("request_origin.configuration_invalid", error, diagnosticRequestContext(request));
+    return apiError(403, "FORBIDDEN_ORIGIN", "Origen no permitido");
+  }
   const supplied = request.headers.get("origin");
   const site = request.headers.get("sec-fetch-site");
   if ((supplied !== null && supplied !== origin) || (site !== null && site !== "same-origin" && site !== "none")) {
+    logDiagnostic("request_origin.rejected", undefined, {
+      ...diagnosticRequestContext(request),
+      expectedOrigin: origin,
+      suppliedOrigin: supplied,
+      fetchSite: site,
+    });
     return apiError(403, "FORBIDDEN_ORIGIN", "Origen no permitido");
   }
 }

@@ -4,6 +4,7 @@ import { newPasswordSchema } from "@/lib/validations";
 import { apiError, dataError, readJson } from "@/server/http-errors";
 import { findResetChallenge, redeemResetToken, releaseResetWork, reserveResetWork, RESET_WORK_LEASE_MS } from "@/server/password-reset-store";
 import { checkMutationOrigin } from "@/server/request-origin";
+import { diagnosticRequestContext, logDiagnostic } from "@/server/diagnostics";
 
 function invalidToken() {
   return apiError(400, "INVALID_RESET_TOKEN", "El enlace no es válido o ha caducado. Solicita otro.");
@@ -47,10 +48,11 @@ export async function POST(request: Request) {
       return Response.json({ message: "Contraseña actualizada." });
     } finally {
       if (release) {
-        await releaseResetWork(challenge, workId).catch(() => console.warn("Password reset work release failed"));
+        await releaseResetWork(challenge, workId).catch((error) => logDiagnostic("password_reset.release_work_failed", error, diagnosticRequestContext(request)));
       }
     }
   } catch (error) {
+    logDiagnostic("password_reset.confirm_failed", error, { operation: "confirm", ...diagnosticRequestContext(request) });
     return dataError(error);
   }
 }

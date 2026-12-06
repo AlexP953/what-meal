@@ -7,6 +7,7 @@ import { requireSession, isAdmin, forbid } from "@/lib/authz";
 import { reserveAccess } from "@/server/access-limits";
 import { accountError, apiError, readJson } from "@/server/http-errors";
 import { checkMutationOrigin } from "@/server/request-origin";
+import { diagnosticRequestContext, logDiagnostic } from "@/server/diagnostics";
 
 export async function POST(req: Request) {
   const originError = checkMutationOrigin(req);
@@ -32,6 +33,7 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (error) {
+    logDiagnostic("api.users.registration_failed", error, { operation: "register", ...diagnosticRequestContext(req) });
     return accountError(error);
   }
 }
@@ -54,6 +56,7 @@ export async function GET() {
       return { _id, email, name, role, createdAt };
     }) }, { status: 200 });
   } catch (error) {
+    logDiagnostic("api.users.list_failed", error, { operation: "list", ...diagnosticRequestContext() });
     return accountError(error);
   }
 }

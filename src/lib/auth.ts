@@ -8,6 +8,7 @@ import { verifySessionAccount } from "@/server/session-account";
 import { applicationOrigin } from "@/server/request-origin";
 import { apiError } from "@/server/http-errors";
 import { adaptAuthResponse, withoutSessionCookie, type LoginFailure } from "@/server/auth-response";
+import { diagnosticRequestContext, logDiagnostic } from "@/server/diagnostics";
 
 class AccessUnavailable extends CredentialsSignin { code = "persistence_unavailable"; }
 class AccessLimited extends CredentialsSignin {
@@ -15,7 +16,15 @@ class AccessLimited extends CredentialsSignin {
 }
 
 async function handleAuth(request: NextRequest) {
-  const origin = applicationOrigin(request);
+  let origin: string;
+  let secret: string;
+  try {
+    origin = applicationOrigin(request);
+    secret = getAuthConfig().secret;
+  } catch (error) {
+    logDiagnostic("auth.configuration_invalid", error, diagnosticRequestContext(request));
+    throw error;
+  }
   let loginFailure: LoginFailure | undefined;
   let sessionUnavailable = false;
   function failUnavailable(): never {
@@ -23,9 +32,11 @@ async function handleAuth(request: NextRequest) {
     throw new AccessUnavailable();
   }
   const { handlers } = NextAuth({
-    secret: getAuthConfig().secret,
+    secret,
     ...authConfig,
-    logger: { error(error) { console.error("Authentication failed", error instanceof AuthError ? error.type : "Unknown"); } },
+    logger: { error(error) {
+      logDiagnostic("auth.failure", error, { authErrorType: error instanceof AuthError ? error.type : "Unknown", ...diagnosticRequestContext(request) });
+    } },
     callbacks: {
       ...authConfig.callbacks,
       async redirect(args) {
@@ -60,6 +71,7 @@ async function handleAuth(request: NextRequest) {
               loginFailure = { status: 429, retryAfter: error.retryAfter };
               throw new AccessLimited(error.retryAfter);
             }
+            logDiagnostic("auth.credentials.persistence_failed", error, { phase: "authorize", ...diagnosticRequestContext(request) });
             failUnavailable();
           }
         },
