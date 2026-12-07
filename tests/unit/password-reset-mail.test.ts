@@ -20,7 +20,7 @@ it("sends a plain-text link over verified STARTTLS and sanitizes SMTP rejections
       PASSWORD_RESET_SMTP_PORT: String(receiver.port),
     });
     if (!config) throw new Error("Test mail configuration was disabled");
-    await expect(sendPasswordResetEmail(config, "recipient@example.com", token)).rejects.toThrow(/^Password reset SMTP delivery failed$/);
+    await expect(sendPasswordResetEmail(config, "recipient@example.com", token)).rejects.toThrow(/^Password reset SMTP delivery failed /);
     expect(messages).toHaveLength(0);
 
     setDefaultCACertificates([...defaultCertificates, receiver.certificate]);
@@ -34,7 +34,7 @@ it("sends a plain-text link over verified STARTTLS and sanitizes SMTP rejections
     expect(link.pathname).toBe("/reset-password");
     expect(link.search).toBe("");
     expect(new URLSearchParams(link.hash.slice(1)).get("token") === token).toBe(true);
-    await expect(sendPasswordResetEmail(config, "recipient@example.com", token)).rejects.toThrow(/^Password reset SMTP delivery failed$/);
+    await expect(sendPasswordResetEmail(config, "recipient@example.com", token)).rejects.toThrow(/^Password reset SMTP delivery failed /);
   } finally {
     setDefaultCACertificates(defaultCertificates);
     await receiver.close();

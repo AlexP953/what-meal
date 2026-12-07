@@ -4,6 +4,32 @@ import type { getPasswordResetMailConfig } from "@/server/config";
 import { RESET_LIFETIME_MINUTES } from "@/server/password-reset-store";
 
 type MailConfig = NonNullable<ReturnType<typeof getPasswordResetMailConfig>>;
+type SmtpError = Error & {
+  code?: string | number;
+  responseCode?: string | number;
+  command?: string;
+};
+
+function smtpFailure(error: unknown, config: MailConfig) {
+  const details = error as SmtpError;
+  const metadata = [
+    ["code", details.code],
+    ["responseCode", details.responseCode],
+    ["command", details.command],
+  ]
+    .filter(([, value]) => typeof value === "string" || typeof value === "number")
+    .map(([key, value]) => `${key}=${String(value).replace(/[\r\n]/g, " ")}`)
+    .join(" ");
+
+  return new Error([
+    "Password reset SMTP delivery failed",
+    `host=${config.host}`,
+    `port=${config.port}`,
+    `secure=${config.secure}`,
+    `auth=${config.auth ? "enabled" : "disabled"}`,
+    metadata,
+  ].filter(Boolean).join(" "));
+}
 
 export async function sendPasswordResetEmail(config: MailConfig, email: string, token: string) {
   const link = new URL("/reset-password", config.origin);
@@ -37,8 +63,8 @@ export async function sendPasswordResetEmail(config: MailConfig, email: string, 
         "Si no solicitaste el cambio, puedes ignorar este correo.",
       ].join("\n"),
     });
-  } catch {
-    // SMTP servers may quote the message in errors.
-    throw new Error("Password reset SMTP delivery failed");
+  } catch (error) {
+    // Keep provider diagnostics without logging credentials or SMTP response bodies.
+    throw smtpFailure(error, config);
   }
 }

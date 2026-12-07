@@ -99,8 +99,11 @@ URI completa de MongoDB.
 
 Cada evento incluye una marca temporal, una ruta cuando existe, el método, un
 identificador de correlación y, en fallos, nombre, código, `codeName`, mensaje
-redactado y las primeras líneas de la pila. El destino MongoDB solo incluye
-esquema, hostname, base de datos y si había usuario en la URI.
+redactado y las primeras líneas de la pila. En `password_reset.delivery_failed`,
+el mensaje también conserva solo `host`, `port`, `secure`, si la autenticación
+estaba activa y los metadatos SMTP seguros (`code`, `responseCode`, `command`),
+nunca la respuesta SMTP completa ni credenciales. El destino MongoDB solo
+incluye esquema, hostname, base de datos y si había usuario en la URI.
 
 ## Procedimiento para un nuevo fallo
 
