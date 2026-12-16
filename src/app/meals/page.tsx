@@ -210,9 +210,13 @@ export default function MealsPage() {
 
   const noticeRef = deletionFailure?.recheckRequested ? focusRecoveryNotice : undefined;
   if (!session) return (
-    <main className="app-surface p-6">
-      <p role="status" ref={noticeRef} tabIndex={noticeRef ? -1 : undefined}>Comprobando sesión…</p>
-      {deletionFailure && <p className="app-feedback app-error mt-4">{deletionErrors[deletionFailure.error]}</p>}
+    <main className="app-surface session-loading-screen">
+      <div className="session-loading-content">
+        <span className="session-loading-spinner" aria-hidden="true" />
+        <div className="diary-brand" aria-hidden="true">What<span>Meal</span></div>
+        <p className="sr-only" role="status" ref={noticeRef} tabIndex={noticeRef ? -1 : undefined}>Comprobando sesión…</p>
+        {deletionFailure && <p className="app-feedback app-error mt-4">{deletionErrors[deletionFailure.error]}</p>}
+      </div>
     </main>
   );
   if (session.status === "unsupported") return (
