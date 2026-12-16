@@ -8,12 +8,12 @@
     "ios": "cap open ios"
   },
   "dependencies": {
-    "@capacitor/core": "9.2.0",
-    "@capacitor/android": "9.2.0",
-    "@capacitor/ios": "9.2.0"
+    "@capacitor/core": "8.7.1",
+    "@capacitor/android": "8.7.1",
+    "@capacitor/ios": "8.7.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "9.2.0",
+    "@capacitor/cli": "8.7.1",
     "typescript": "5.9.3"
   }
 }

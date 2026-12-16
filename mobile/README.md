@@ -7,7 +7,7 @@ Esta aplicación abre https://what-meal.vercel.app dentro de una vista web nativ
 - `WhatMeal-debug.apk`: APK Android firmado con una clave de depuración, instalable en un dispositivo compatible. La clave de depuración de CI puede cambiar entre compilaciones; en ese caso tendrás que desinstalar la versión anterior antes de instalar otra. Tus datos de cuenta y diario permanecen en el servidor.
 - `WhatMeal-unsigned.ipa`: aplicación para iPhone/iPad real empaquetada sin firma. No se puede instalar directamente hasta firmarla con tu Apple ID o tu cuenta de desarrollador. No es una compilación para simulador.
 
-El identificador de ambas apps es `com.alexp953.whatmeal`. Android usa los requisitos de Capacitor 9; iOS requiere iOS 16 o posterior. El correo de recuperación se abre en el navegador del dispositivo; utiliza el mismo servidor e invalida las sesiones anteriores cuando cambias la contraseña.
+El identificador de ambas apps es `com.alexp953.whatmeal`. Android usa los requisitos de Capacitor 8; iOS requiere iOS 16 o posterior. El correo de recuperación se abre en el navegador del dispositivo; utiliza el mismo servidor e invalida las sesiones anteriores cuando cambias la contraseña.
 
 ## Cambiar los correos después de instalar
 
