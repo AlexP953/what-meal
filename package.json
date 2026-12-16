@@ -15,6 +15,9 @@
     "users:promote": "node --env-file-if-exists=.env.local --conditions=react-server --import tsx scripts/users-promote.ts"
   },
   "dependencies": {
+    "@capacitor/core": "8.7.1",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/preferences": "8.0.1",
     "@heroicons/react": "^2.2.0",
     "bcryptjs": "^3.0.2",
     "firebase": "^13.4.0",

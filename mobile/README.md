@@ -13,9 +13,15 @@ El IPA de iOS, desde la compilación 2, incluye el icono de WhatMeal (plato con 
 
 ## Notificaciones con SideStore
 
+Desde la compilación 3, **Menú de cuenta → Recordatorios** permite activar avisos locales diarios de desayuno (08:45), comida (14:30) y cena (21:00). Puedes cambiar cada hora y desactivar comidas concretas. Guarda los ajustes y permite las notificaciones cuando el sistema lo solicite. **Enviar prueba** programa un aviso para cinco segundos después.
+
+Los avisos se programan en el sistema del dispositivo y funcionan con la app cerrada, sin conexión ni Apple Developer de pago. Usan la hora local del móvil. Los ajustes se guardan por cuenta en ese dispositivo; al cerrar sesión se pausan, al entrar de nuevo se recuperan y al eliminar la cuenta se borran sus ajustes locales. En Android puede ser necesario permitir también **Alarmas y recordatorios** para respetar las horas elegidas.
+
+Para usar esta función hay que instalar y firmar el nuevo IPA (o instalar el APK actualizado). Las versiones anteriores muestran un mensaje para actualizar. La web en el navegador no programa estos avisos nativos.
+
 Cargar la web dentro del IPA no habilita Web Push en su `WKWebView`. En iOS, Web Push está disponible para una web añadida a la pantalla de inicio desde Safari, con iOS 16.4 o posterior. Esa instalación web es independiente del IPA y no requiere Apple Developer de pago. WhatMeal todavía no está preparada para ese flujo.
 
-Las notificaciones remotas nativas necesitan el permiso de APNs y un perfil de firma compatible; un Apple ID gratuito usado con SideStore no lo proporciona. Los recordatorios locales son una alternativa posible sin ese permiso de push, pero necesitan implementar un plugin nativo y generar otro IPA.
+Las notificaciones remotas nativas necesitan el permiso de APNs y un perfil de firma compatible; un Apple ID gratuito usado con SideStore no lo proporciona. Los recordatorios locales de esta app usan el permiso de notificaciones del dispositivo y no requieren APNs.
 
 Referencias: [Web Push en iOS y iPadOS](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) y [capacidades según la cuenta de Apple](https://developer.apple.com/help/account/reference/supported-capabilities-ios).
 

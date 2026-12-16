@@ -85,6 +85,16 @@ jobs:
           test -s dist/Payload/App.app/AppIcon60x60@2x.png
           sips -s format png dist/Payload/App.app/AppIcon60x60@2x.png --out dist/WhatMeal-icon.png
           test -f dist/Payload/App.app/capacitor.config.json
+          test -f dist/Payload/App.app/PrivacyInfo.xcprivacy
+          python3 - <<'PY'
+          import json, plistlib
+          from pathlib import Path
+          app = Path('dist/Payload/App.app')
+          config = json.loads((app / 'capacitor.config.json').read_text())
+          assert {'LocalNotificationsPlugin', 'PreferencesPlugin'} <= set(config['packageClassList'])
+          privacy = plistlib.loads((app / 'PrivacyInfo.xcprivacy').read_bytes())
+          assert any(api['NSPrivacyAccessedAPIType'] == 'NSPrivacyAccessedAPICategoryUserDefaults' and 'CA92.1' in api['NSPrivacyAccessedAPITypeReasons'] for api in privacy['NSPrivacyAccessedAPITypes'])
+          PY
           cd dist
           zip -qr WhatMeal-unsigned.ipa Payload
           unzip -tq WhatMeal-unsigned.ipa
