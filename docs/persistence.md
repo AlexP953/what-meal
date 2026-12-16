@@ -126,7 +126,7 @@ No conviertas directamente esas excepciones a JSON ni registres sus documentos.
 
 El registro público acepta exclusivamente `email`, `password` y `name` opcional.
 Normaliza el correo antes de validarlo. La contraseña nueva contiene al menos
-doce caracteres y como máximo 72 bytes UTF-8, conserva sus espacios y utiliza
+ocho caracteres y como máximo 72 bytes UTF-8, conserva sus espacios y utiliza
 bcrypt con coste 12. Un nombre proporcionado contiene entre uno y cien caracteres
 después de eliminar espacios exteriores. Las modificaciones aplican las mismas
 reglas y rechazan campos desconocidos. Las credenciales de acceso conservan

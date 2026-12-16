@@ -5,6 +5,7 @@ import { useRef, useState } from "react";
 import AccessScreen from "../components/AccessScreen";
 import { useHydrated } from "../use-hydrated";
 import { submitRegistration } from "./submit";
+import { PASSWORD_MIN_LENGTH } from "@/shared/password";
 
 export default function RegisterPage() {
   const hydrated = useHydrated();
@@ -44,12 +45,12 @@ export default function RegisterPage() {
         <div>
           <label htmlFor="password">Contraseña</label>
           <input
-            id="password" name="password" type="password" autoComplete="new-password" minLength={12} required readOnly={loading} className="app-field"
+            id="password" name="password" type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} required readOnly={loading} className="app-field"
             aria-invalid={failure?.field === "password"}
             aria-describedby={failure?.field === "password" ? "password-help registration-error" : "password-help"}
           />
           <p id="password-help" className="app-muted mt-2 text-sm">
-            Mínimo 12 caracteres.
+            Mínimo {PASSWORD_MIN_LENGTH} caracteres.
           </p>
         </div>
         <button type="submit" disabled={!hydrated || loading} className="app-button app-button-primary">

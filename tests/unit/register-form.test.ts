@@ -35,7 +35,16 @@ it("counts astral characters the same way as the account contract", async () => 
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   const data = form();
-  data.set("password", "🌱".repeat(11));
+  data.set("password", "🌱".repeat(7));
   expect(await submitRegistration(data)).toMatchObject({ ok: false, field: "password" });
   expect(fetcher).not.toHaveBeenCalled();
+});
+
+it("submits an eight-character password without requiring the former twelve", async () => {
+  const fetcher = vi.fn().mockResolvedValue(Response.json({}, { status: 201 }));
+  vi.stubGlobal("fetch", fetcher);
+  const data = form();
+  data.set("password", "Eight888");
+  expect(await submitRegistration(data)).toEqual({ ok: true });
+  expect(JSON.parse(fetcher.mock.calls[0][1].body).password).toBe("Eight888");
 });

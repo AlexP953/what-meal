@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">WhatMeal</string>
+    <string name="title_activity_main">WhatMeal</string>
+    <string name="package_name">com.alexp953.whatmeal</string>
+    <string name="custom_url_scheme">com.alexp953.whatmeal</string>
+</resources>

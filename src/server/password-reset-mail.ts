@@ -51,7 +51,8 @@ export async function sendPasswordResetEmail(config: MailConfig, email: string, 
     });
 
     await transport.sendMail({
-      from: config.from,
+      from: { name: config.fromName, address: config.from },
+      replyTo: config.replyTo,
       to: email,
       subject: "Recupera tu contraseña de What Meal",
       text: [

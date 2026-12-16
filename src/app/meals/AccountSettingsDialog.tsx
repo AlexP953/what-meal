@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { XMarkIcon } from "@heroicons/react/24/outline";
 import DiaryDialog from "./DiaryDialog";
+import { newPasswordError, PASSWORD_MIN_LENGTH } from "@/shared/password";
 
 type AccountSettings = { email: string; name: string };
 
@@ -63,8 +64,9 @@ export default function AccountSettingsDialog({
     if (email !== account.email) body.email = email;
     if (name !== account.name && name) body.name = name;
     if (password) {
-      if (Array.from(password).length < 12 || new TextEncoder().encode(password).length > 72) {
-        setFeedback({ kind: "error", message: "La nueva contraseña debe tener al menos 12 caracteres." });
+      const passwordError = newPasswordError(password);
+      if (passwordError) {
+        setFeedback({ kind: "error", message: passwordError });
         return;
       }
       if (password !== passwordConfirmation) {
@@ -165,11 +167,11 @@ export default function AccountSettingsDialog({
                 <p className="app-muted text-sm">Déjalo en blanco si no quieres cambiarla.</p>
                 <label>
                   Nueva contraseña
-                  <input className="app-field" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" minLength={12} />
+                  <input className="app-field" type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} />
                 </label>
                 <label>
                   Repite la contraseña
-                  <input className="app-field" type="password" value={passwordConfirmation} onChange={event => setPasswordConfirmation(event.target.value)} autoComplete="new-password" minLength={12} />
+                  <input className="app-field" type="password" value={passwordConfirmation} onChange={event => setPasswordConfirmation(event.target.value)} autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH} />
                 </label>
               </div>
 

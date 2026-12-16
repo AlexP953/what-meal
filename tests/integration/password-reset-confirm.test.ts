@@ -20,7 +20,7 @@ afterAll(async () => {
 });
 
 const oldPassword = "existing-password-12";
-const newPassword = "replacement-password-12";
+const newPassword = "NewPass8";
 
 function confirm(token?: string, password = newPassword, origin = app.baseUrl) {
   return fetch(`${app.baseUrl}/api/password-reset/confirm`, {

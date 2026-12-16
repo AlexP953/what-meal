@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import AccessScreen from "../components/AccessScreen";
 import { readResetFragment, submitResetConfirmation } from "./submit";
+import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_BYTES } from "@/shared/password";
 
 type Outcome = "changed" | "invalid";
 type View = { kind: "loading" } | { kind: "ready"; token: string } | { kind: Outcome };
@@ -36,10 +37,10 @@ function ResetForm({ token, onOutcome }: { token: string; onOutcome: (outcome: O
       <form method="post" onSubmit={handleSubmit} className="app-form" aria-busy={loading}>
         <div>
           <label htmlFor="password">Contraseña nueva</label>
-          <input id="password" name="password" type="password" autoComplete="new-password" minLength={12}
+          <input id="password" name="password" type="password" autoComplete="new-password" minLength={PASSWORD_MIN_LENGTH}
             required readOnly={loading} className="app-field" aria-invalid={Boolean(error?.password)}
             aria-describedby={error?.password ? "reset-password-help reset-password-error" : "reset-password-help"} />
-          <p id="reset-password-help" className="app-muted mt-2 text-sm">Usa al menos 12 caracteres y un máximo de 72 bytes UTF-8.</p>
+          <p id="reset-password-help" className="app-muted mt-2 text-sm">Usa al menos {PASSWORD_MIN_LENGTH} caracteres y un máximo de {PASSWORD_MAX_BYTES} bytes UTF-8.</p>
         </div>
         <button type="submit" disabled={loading} className="app-button app-button-primary">
           {loading ? "Guardando contraseña…" : "Guardar contraseña"}

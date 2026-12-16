@@ -1,0 +1,94 @@
+name: Mobile packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/mobile-packages]
+    paths:
+      - mobile/**
+      - .github/workflows/mobile.yml
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - run: npx cap sync android
+      - name: Install Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
+      - name: Build test APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew --no-daemon assembleDebug
+      - name: Verify and collect APK
+        run: |
+          mkdir -p dist
+          cp android/app/build/outputs/apk/debug/app-debug.apk dist/WhatMeal-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/WhatMeal-debug.apk
+          sha256sum dist/WhatMeal-debug.apk > dist/WhatMeal-debug.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WhatMeal-Android
+          path: mobile/dist/WhatMeal-debug.apk*
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+      - run: npx cap sync ios
+      - name: Build unsigned iPhone app
+        run: |
+          xcodebuild -project ios/App/App.xcodeproj -scheme App \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath dist/DerivedData \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build
+      - name: Package and verify unsigned IPA
+        run: |
+          mkdir -p dist/Payload
+          cp -R dist/DerivedData/Build/Products/Release-iphoneos/App.app dist/Payload/
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' dist/Payload/App.app/Info.plist | grep -Fx com.alexp953.whatmeal
+          test -f dist/Payload/App.app/capacitor.config.json
+          cd dist
+          zip -qr WhatMeal-unsigned.ipa Payload
+          unzip -tq WhatMeal-unsigned.ipa
+          shasum -a 256 WhatMeal-unsigned.ipa > WhatMeal-unsigned.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WhatMeal-iOS-unsigned
+          path: mobile/dist/WhatMeal-unsigned.ipa*
+          if-no-files-found: error
+          retention-days: 30

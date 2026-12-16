@@ -58,6 +58,18 @@ describe("password reset mail configuration", () => {
 
   it("disables sending when no mail variables have values", () => {
     expect(getPasswordResetMailConfig({ AUTH_URL: "http://localhost:3000", PASSWORD_RESET_FROM: "" })).toBeNull();
+    expect(getPasswordResetMailConfig({ PASSWORD_RESET_FROM_NAME: "WhatMeal" })).toBeNull();
+  });
+
+  it("configures the display name and reply address without accepting injected headers", () => {
+    expect(getPasswordResetMailConfig(mail)).toMatchObject({ fromName: "WhatMeal", replyTo: "sender@example.com" });
+    expect(getPasswordResetMailConfig({ ...mail, PASSWORD_RESET_FROM_NAME: " WhatMeal Soporte ", PASSWORD_RESET_REPLY_TO: " SUPPORT@example.com " }))
+      .toMatchObject({ fromName: "WhatMeal Soporte", replyTo: "support@example.com" });
+    for (const PASSWORD_RESET_FROM_NAME of ["Name\r\nBcc: other@example.com", "x".repeat(101)]) {
+      expect(() => getPasswordResetMailConfig({ ...mail, PASSWORD_RESET_FROM_NAME })).toThrow("Invalid or missing PASSWORD_RESET_FROM_NAME");
+    }
+    expect(() => getPasswordResetMailConfig({ ...mail, PASSWORD_RESET_REPLY_TO: "bad@example.com,other@example.com" }))
+      .toThrow("Invalid or missing PASSWORD_RESET_REPLY_TO");
   });
 
   it("requires a configured HTTPS origin, sender, host, port and paired credentials", () => {
