@@ -6,9 +6,22 @@
     "url": "https://what-meal.vercel.app",
     "cleartext": false,
     "errorPath": "index.html",
-    "allowNavigation": ["what-meal.vercel.app"]
+    "allowNavigation": [
+      "what-meal.vercel.app"
+    ]
   },
   "android": {
     "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_meal",
+      "iconColor": "#215337",
+      "presentationOptions": [
+        "sound",
+        "banner",
+        "list"
+      ]
+    }
   }
 }

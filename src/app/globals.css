@@ -381,6 +381,14 @@ textarea.app-field {
 }
 
 .account-settings-form { margin-top: 1.25rem; }
+.reminders-loading { display: grid; place-items: center; padding: 2rem; }
+.app-form .reminders-toggle { display: flex; align-items: center; gap: 0.75rem; min-height: 2.75rem; }
+.reminders-toggle input { width: 1.25rem; height: 1.25rem; accent-color: #215337; flex-shrink: 0; }
+.reminders-meals { display: grid; gap: 0.75rem; min-width: 0; }
+.reminder-meal { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem; border: 1px solid #d7ded0; border-radius: 1rem; }
+.reminder-meal > label { min-width: 0; }
+.reminder-time { width: 7rem; max-width: 100%; margin-top: 0; }
+.reminders-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
 .account-settings-section { display: grid; gap: 0.85rem; }
 .account-settings-section + .account-settings-section { padding-top: 1.25rem; border-top: 1px solid #d7ded0; }
 

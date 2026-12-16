@@ -7,13 +7,15 @@ import MealFormDialog from "./MealFormDialog";
 import DiaryFiltersDialog from "./DiaryFiltersDialog";
 import DiaryDialog from "./DiaryDialog";
 import AccountSettingsDialog from "./AccountSettingsDialog";
+import MealRemindersDialog from "./MealRemindersDialog";
+import { pauseReminders, resumeReminders, type ReminderSettings } from "./local-reminders";
 import { requestAccountDeletion, type DeletionError, type DeletionResult } from "./account-deletion-client";
 import { reactionLabels, typeLabels } from "./labels";
 import {
   applyDiaryChange, defaultDiaryFilters, formatMealDate, hasDiaryFilters, readDiary, watchDiaryExpiry,
   type DiaryChange, type DiaryFilters, type DiaryMeal, type DiarySnapshot,
 } from "./diary-client";
-import { FunnelIcon, Bars3Icon, PlusIcon, ChevronRightIcon, Cog6ToothIcon, ShieldCheckIcon, ArrowRightOnRectangleIcon } from "@heroicons/react/24/outline";
+import { FunnelIcon, Bars3Icon, PlusIcon, ChevronRightIcon, Cog6ToothIcon, ShieldCheckIcon, ArrowRightOnRectangleIcon, BellIcon } from "@heroicons/react/24/outline";
 import type { DiaryDraft, MealDraft } from "./diary-draft";
 import { holdDiaryLock, postAuth, readSession, sameSession, watchSessionChange, type SessionCheck, type VerifiedSession } from "../session-client";
 import SessionUnavailable from "./SessionUnavailable";
@@ -54,6 +56,10 @@ export default function MealsPage() {
   const deletedAccount = useRef<string>(undefined);
   const [deletingAccount, setDeletingAccount] = useState(false);
   const [deletionFailure, setDeletionFailure] = useState<DeletionFailure & { session: VerifiedSession }>();
+
+  useEffect(() => {
+    if (session?.status === "absent") void pauseReminders().catch(() => {});
+  }, [session?.status]);
 
   const finishAccountDeletion = useCallback((lifetime: AbortController, discardDiary?: () => void) => {
     deletedAccount.current = undefined;
@@ -184,6 +190,7 @@ export default function MealsPage() {
     setDeletingAccount(false);
     if (outcome === "confirmed") {
       deletedAccount.current = session.userId;
+      await pauseReminders(session.userId, true).catch(() => {});
       if (saved.current?.session.userId === session.userId) saved.current = undefined;
       if (!lifetime.signal.aborted) finishAccountDeletion(lifetime, discardDiary);
       return;
@@ -311,6 +318,10 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
 
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
+  const [remindersOpen, setRemindersOpen] = useState<{ initialDraft?: ReminderSettings } | undefined>(
+    initialDraft?.kind === "reminders" ? { initialDraft: initialDraft.settings } : undefined,
+  );
+  const [reminderError, setReminderError] = useState("");
   const [accountConfirmation, setAccountConfirmation] = useState(false);
   const deletionError = deletionFailure?.error;
   const showAccountConfirmation = accountConfirmation || Boolean(deletionFailure && !deletionFailure.recheckRequested);
@@ -349,6 +360,7 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
     setDiary(null);
     setMealForm(undefined);
     setFilterDraft(undefined);
+    setRemindersOpen(undefined);
     setAccountConfirmation(false);
   }, [captureRef]);
 
@@ -361,6 +373,7 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
     });
     onSignOut();
     try {
+      await pauseReminders(userId).catch(() => {});
       const response = await postAuth("signout", new URLSearchParams({ callbackUrl: "/login" }), async (reply, signal) => {
         if (!reply.ok) throw new Error("Sign-out failed");
         const { url } = await reply.json();
@@ -378,6 +391,18 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
   useEffect(() => {
     if (!sessionExpired) return watchDiaryExpiry(expiresAt, expireSession);
   }, [expiresAt, expireSession, sessionExpired]);
+
+  useEffect(() => {
+    if (sessionExpired) {
+      if (!signOutPending.current) void pauseReminders(userId).catch(() => {});
+      return;
+    }
+    let active = true;
+    void resumeReminders(userId).catch(() => {
+      if (active) setReminderError("No se pudieron recuperar los recordatorios. Revisa sus ajustes.");
+    });
+    return () => { active = false; };
+  }, [userId, sessionExpired]);
 
   useEffect(() => {
     if (sessionExpired || !(expiresAt > Date.now())) return;
@@ -491,6 +516,12 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
                   <Cog6ToothIcon aria-hidden="true" className="h-5 w-5" />
                   Ajustes de cuenta
                 </button>
+                <button type="button" className="account-menu-item" onClick={() => {
+                  setMenuOpen(false);setRemindersOpen({});setReminderError("");
+                }}>
+                  <BellIcon aria-hidden="true" className="h-5 w-5" />
+                  Recordatorios
+                </button>
                 {session.role === "admin" && (
                   <Link href="/admin/cuentas" prefetch={false} className="account-menu-item">
                     <ShieldCheckIcon aria-hidden="true" className="h-5 w-5" />
@@ -547,6 +578,7 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
         <div role="status">
           {confirmation && <p key={confirmation.id} className="app-feedback mt-4">{confirmation.message}</p>}
         </div>
+        {reminderError && <p role="alert" className="app-feedback app-error mt-4">{reminderError} <button type="button" className="app-link" onClick={() => setRemindersOpen({})}>Revisar recordatorios</button></p>}
         {!showAccountConfirmation && deletionError && (
           <p role="alert" ref={focusRecoveryNotice} tabIndex={-1} className="app-feedback app-error mt-4">
             {deletionErrors[deletionError]}
@@ -617,6 +649,8 @@ function AccountMeals({ session, resume, captureRef, onSignOut, onDeleteAccount,
         )}
       </div>
 
+      {remindersOpen && <MealRemindersDialog userId={userId} initialDraft={remindersOpen.initialDraft} captureRef={captureDialog}
+        getFallbackFocus={getFallbackFocus} onClose={() => setRemindersOpen(undefined)} />}
       {accountSettingsOpen && (
         <AccountSettingsDialog
           userId={userId}
