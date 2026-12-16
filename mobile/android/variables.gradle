@@ -2,6 +2,8 @@ ext {
     minSdkVersion = 26
     compileSdkVersion = 36
     targetSdkVersion = 36
+    // Core 1.19 requires SDK 37, which is not yet available from sdkmanager.
+    androidxCoreVersion = '1.17.0'
     androidxActivityVersion = '1.13.0'
     androidxAppCompatVersion = '1.8.0'
     androidxCoordinatorLayoutVersion = '1.3.0'
