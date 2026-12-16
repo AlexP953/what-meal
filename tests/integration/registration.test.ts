@@ -11,6 +11,14 @@ beforeEach(async () => { database = isolatedDatabase(); database.configure(); aw
 afterEach(() => database.cleanup());
 const request = (body: unknown) => new Request("http://localhost/api/users", { method: "POST", body: JSON.stringify(body) });
 
+it("rejects seven characters and stores a usable eight-character password", async () => {
+  expect((await POST(request({ email: "eight@example.com", password: "Seven77" }))).status).toBe(400);
+  expect(await User.countDocuments()).toBe(0);
+  expect((await POST(request({ email: "eight@example.com", password: "Eight888" }))).status).toBe(201);
+  const user = await User.findOne({ email: "eight@example.com" }).select("+passwordHash");
+  expect(await bcrypt.compare("Eight888", user!.passwordHash)).toBe(true);
+});
+
 it("creates only one normal first account under concurrent normalized duplicates", async () => {
   expect(await User.countDocuments()).toBe(0);
   const responses = await Promise.all([" FIRST@EXAMPLE.COM ", "first@example.com"].map(email => POST(request({ email, password: " twelve chars " }))));

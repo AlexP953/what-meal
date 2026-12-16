@@ -1,7 +1,10 @@
+import { newPasswordError } from "@/shared/password";
+
 export async function submitRegistration(form: FormData): Promise<{ ok: true } | { ok: false; error: string; duplicate?: boolean; field?: "password" }> {
   const password = String(form.get("password") ?? "");
-  if (Array.from(password).length < 12 || new TextEncoder().encode(password).length > 72) {
-    return { ok: false, field: "password", error: "La contraseña debe tener al menos 12 caracteres." };
+  const passwordError = newPasswordError(password);
+  if (passwordError) {
+    return { ok: false, field: "password", error: passwordError };
   }
   try {
     const name = String(form.get("name") ?? "").trim();

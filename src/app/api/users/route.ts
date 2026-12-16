@@ -8,6 +8,7 @@ import { reserveAccess } from "@/server/access-limits";
 import { accountError, apiError, readJson } from "@/server/http-errors";
 import { checkMutationOrigin } from "@/server/request-origin";
 import { diagnosticRequestContext, logDiagnostic } from "@/server/diagnostics";
+import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_BYTES } from "@/shared/password";
 
 export async function POST(req: Request) {
   const originError = checkMutationOrigin(req);
@@ -18,7 +19,7 @@ export async function POST(req: Request) {
     const body = await readJson(req);
     const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
-      return apiError(400, "INVALID_INPUT", "Comprueba el correo, el nombre y la contraseña de 12 caracteres y máximo 72 bytes UTF-8");
+      return apiError(400, "INVALID_INPUT", `Comprueba el correo, el nombre y la contraseña de al menos ${PASSWORD_MIN_LENGTH} caracteres y máximo ${PASSWORD_MAX_BYTES} bytes UTF-8`);
     }
     const { email, password, name } = parsed.data;
 
