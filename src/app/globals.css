@@ -180,6 +180,38 @@ textarea.app-field {
   color: #852b21;
 }
 
+.session-loading-screen {
+  display: grid;
+  place-items: center;
+  padding: calc(1.5rem + var(--app-safe-top)) calc(1.5rem + var(--app-safe-right)) calc(1.5rem + var(--app-safe-bottom)) calc(1.5rem + var(--app-safe-left));
+}
+
+.session-loading-content {
+  display: grid;
+  justify-items: center;
+  gap: 1.25rem;
+  max-width: 24rem;
+  text-align: center;
+}
+
+.session-loading-spinner {
+  display: block;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 3px solid #d7e2d0;
+  border-top-color: #2a6043;
+  border-radius: 50%;
+  animation: session-loading-spin 0.8s linear infinite;
+}
+
+@keyframes session-loading-spin {
+  to { transform: rotate(1turn); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .session-loading-spinner { animation: none; }
+}
+
 .diary-shell {
   width: min(100%, 54rem);
   margin-inline: auto;
