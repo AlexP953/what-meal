@@ -34,7 +34,7 @@ jobs:
       - run: npm ci
       - run: npx cap sync android
       - name: Install Android SDK
-        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "build-tools;37.0.0"'
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"'
       - name: Build test APK
         run: |
           chmod +x android/gradlew
@@ -44,7 +44,7 @@ jobs:
         run: |
           mkdir -p dist
           cp android/app/build/outputs/apk/debug/app-debug.apk dist/WhatMeal-debug.apk
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose dist/WhatMeal-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose dist/WhatMeal-debug.apk
           sha256sum dist/WhatMeal-debug.apk > dist/WhatMeal-debug.apk.sha256
       - uses: actions/upload-artifact@v4
         with:

@@ -23,7 +23,12 @@ it("promotes and repeats without modifying anything except the selected role", a
     const result = await run(" PROMOTE@EXAMPLE.COM ");
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("Cuenta promovida a admin");
-    expect(["", ".env.local not found. Continuing without it.\n"]).toContain(result.stderr);
+    const diagnostics = result.stderr.split("\n")
+      .filter(line => line && line !== ".env.local not found. Continuing without it.");
+    for (const line of diagnostics) {
+      expect(JSON.parse(line)).toMatchObject({ event: "persistence.connection_ready", component: "mongodb" });
+    }
+    expect(result.stderr).not.toMatch(/private-test-hash|private-test-token|promote@example.com/);
   }
   const after = await User.findById(user.id).select("+passwordHash +fcmToken +authVersion").lean();
   expect(after).toEqual({ ...before, role: "admin" });
