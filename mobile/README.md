@@ -9,6 +9,16 @@ Esta aplicación abre https://what-meal.vercel.app dentro de una vista web nativ
 
 El identificador de ambas apps es `com.alexp953.whatmeal`. Android usa los requisitos de Capacitor 8; iOS requiere iOS 16 o posterior. El correo de recuperación se abre en el navegador del dispositivo; utiliza el mismo servidor e invalida las sesiones anteriores cuando cambias la contraseña.
 
+El IPA de iOS, desde la compilación 2, incluye el icono de WhatMeal (plato con marca verde). El icono forma parte del paquete nativo: para actualizarlo hay que volver a firmar e instalar el IPA, conservando el mismo identificador de app en SideStore.
+
+## Notificaciones con SideStore
+
+Cargar la web dentro del IPA no habilita Web Push en su `WKWebView`. En iOS, Web Push está disponible para una web añadida a la pantalla de inicio desde Safari, con iOS 16.4 o posterior. Esa instalación web es independiente del IPA y no requiere Apple Developer de pago. WhatMeal todavía no está preparada para ese flujo.
+
+Las notificaciones remotas nativas necesitan el permiso de APNs y un perfil de firma compatible; un Apple ID gratuito usado con SideStore no lo proporciona. Los recordatorios locales son una alternativa posible sin ese permiso de push, pero necesitan implementar un plugin nativo y generar otro IPA.
+
+Referencias: [Web Push en iOS y iPadOS](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/) y [capacidades según la cuenta de Apple](https://developer.apple.com/help/account/reference/supported-capabilities-ios).
+
 ## Cambiar los correos después de instalar
 
 En Vercel, proyecto `what-meal`, modifica las variables del entorno **Production** y vuelve a desplegar el servidor:

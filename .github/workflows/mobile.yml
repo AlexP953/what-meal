@@ -81,6 +81,9 @@ jobs:
           mkdir -p dist/Payload
           cp -R dist/DerivedData/Build/Products/Release-iphoneos/App.app dist/Payload/
           /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' dist/Payload/App.app/Info.plist | grep -Fx com.alexp953.whatmeal
+          /usr/libexec/PlistBuddy -c 'Print CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName' dist/Payload/App.app/Info.plist | grep -Fx AppIcon
+          test -s dist/Payload/App.app/AppIcon60x60@2x.png
+          sips -s format png dist/Payload/App.app/AppIcon60x60@2x.png --out dist/WhatMeal-icon.png
           test -f dist/Payload/App.app/capacitor.config.json
           cd dist
           zip -qr WhatMeal-unsigned.ipa Payload
@@ -89,6 +92,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: WhatMeal-iOS-unsigned
-          path: mobile/dist/WhatMeal-unsigned.ipa*
+          path: |
+            mobile/dist/WhatMeal-unsigned.ipa*
+            mobile/dist/WhatMeal-icon.png
           if-no-files-found: error
           retention-days: 30
