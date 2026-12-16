@@ -4,6 +4,8 @@ What Meal es un diario de comidas. Puedes registrar qué comiste, cuándo y
 cómo te sentó, filtrar las entradas y volver a consultarlas en otra sesión.
 La aplicación usa Next.js, React, TypeScript, Auth.js y MongoDB.
 
+El empaquetado para pruebas personales Android e iOS está en [mobile/README.md](mobile/README.md). El remitente y la dirección de respuesta se configuran en el servidor y se pueden cambiar sin volver a generar los binarios.
+
 Para investigar errores de registro, autenticación, origen y persistencia en
 Vercel, consulta la [guía de diagnóstico de producción](docs/production-debugging.md).
 

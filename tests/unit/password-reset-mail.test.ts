@@ -16,6 +16,8 @@ it("sends a plain-text link over verified STARTTLS and sanitizes SMTP rejections
     const config = getPasswordResetMailConfig({
       AUTH_URL: "https://whatmeal.example",
       PASSWORD_RESET_FROM: "sender@example.com",
+      PASSWORD_RESET_FROM_NAME: "WhatMeal Soporte",
+      PASSWORD_RESET_REPLY_TO: "support@example.com",
       PASSWORD_RESET_SMTP_HOST: "127.0.0.1",
       PASSWORD_RESET_SMTP_PORT: String(receiver.port),
     });
@@ -28,6 +30,8 @@ it("sends a plain-text link over verified STARTTLS and sanitizes SMTP rejections
 
     expect(messages).toHaveLength(1);
     expect(messages[0]).toMatchObject({ from: "sender@example.com", to: ["recipient@example.com"] });
+    expect(messages[0].text).toMatch(/^From: WhatMeal Soporte <sender@example.com>\r?$/m);
+    expect(messages[0].text).toMatch(/^Reply-To: support@example.com\r?$/m);
     expect(messages[0].text).toContain("30 minutos");
     const link = resetLink(messages[0]);
     expect(link.origin).toBe("https://whatmeal.example");

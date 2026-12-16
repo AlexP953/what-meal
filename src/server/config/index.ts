@@ -35,12 +35,17 @@ export function getPasswordResetMailConfig(env: Environment = process.env) {
   const {
     AUTH_URL, PASSWORD_RESET_FROM, PASSWORD_RESET_SMTP_HOST,
     PASSWORD_RESET_SMTP_PORT, PASSWORD_RESET_SMTP_USER, PASSWORD_RESET_SMTP_PASSWORD,
+    PASSWORD_RESET_FROM_NAME, PASSWORD_RESET_REPLY_TO,
   } = env;
   if (![PASSWORD_RESET_FROM, PASSWORD_RESET_SMTP_HOST, PASSWORD_RESET_SMTP_PORT,
     PASSWORD_RESET_SMTP_USER, PASSWORD_RESET_SMTP_PASSWORD].some(Boolean)) return null;
 
   const sender = emailSchema.safeParse(PASSWORD_RESET_FROM);
   if (!sender.success) invalid("PASSWORD_RESET_FROM");
+  const fromName = PASSWORD_RESET_FROM_NAME?.trim() || "WhatMeal";
+  if (fromName.length > 100 || /[\r\n]/.test(PASSWORD_RESET_FROM_NAME ?? "")) invalid("PASSWORD_RESET_FROM_NAME");
+  const replyTo = emailSchema.safeParse(PASSWORD_RESET_REPLY_TO || sender.data);
+  if (!replyTo.success) invalid("PASSWORD_RESET_REPLY_TO");
   const host = PASSWORD_RESET_SMTP_HOST;
   if (!host || !/^[a-z\d][a-z\d.-]*$/i.test(host)) invalid("PASSWORD_RESET_SMTP_HOST");
   const port = Number(PASSWORD_RESET_SMTP_PORT || "587");
@@ -53,7 +58,7 @@ export function getPasswordResetMailConfig(env: Environment = process.env) {
   if (!url || url.protocol !== "https:" || url.username || url.password || url.href !== `${url.origin}/`) invalid("AUTH_URL");
 
   return {
-    origin: url.origin, from: sender.data, host, port, secure: port === 465,
+    origin: url.origin, from: sender.data, fromName, replyTo: replyTo.data, host, port, secure: port === 465,
     auth: PASSWORD_RESET_SMTP_USER && PASSWORD_RESET_SMTP_PASSWORD
       ? { user: PASSWORD_RESET_SMTP_USER, pass: PASSWORD_RESET_SMTP_PASSWORD }
       : undefined,

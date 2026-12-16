@@ -1,0 +1,14 @@
+{
+  "appId": "com.alexp953.whatmeal",
+  "appName": "WhatMeal",
+  "webDir": "www",
+  "server": {
+    "url": "https://what-meal.vercel.app",
+    "cleartext": false,
+    "errorPath": "index.html",
+    "allowNavigation": ["what-meal.vercel.app"]
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
