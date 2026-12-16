@@ -137,7 +137,9 @@ export async function pauseReminders(userId?: string, forget = false) {
       activeUser: !userId || previous.activeUser === userId ? undefined : previous.activeUser,
       accounts: forget ? previous.accounts.filter(account => account.userId !== userId) : previous.accounts,
     };
-    await commit(previous, next);
+    // Logout/deletion must never restore notices if saving the paused state fails.
+    await replaceScheduled(next, true);
+    await Preferences.set({ key: storageKey, value: JSON.stringify(next) });
   });
 }
 

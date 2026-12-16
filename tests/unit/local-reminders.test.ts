@@ -135,6 +135,13 @@ it("restores the original schedule when native preference persistence fails", as
   expect(managedIds()).toEqual([83001,83002,83003]);
 });
 
+it("keeps notices stopped when logout cannot persist its paused state", async () => {
+  await saveReminders("alice", enabled());await sendReminderTest("alice");
+  native.set.mockRejectedValueOnce(new Error("storage"));
+  await expect(pauseReminders("alice")).rejects.toThrow("storage");
+  expect(managedIds()).toEqual([]);
+});
+
 it("serializes a save followed by logout so no stale save reactivates notices", async () => {
   let release!: () => void;
   const gate = new Promise<void>(resolve => {release = resolve;});

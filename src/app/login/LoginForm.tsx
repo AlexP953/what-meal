@@ -1,16 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { submitLogin } from "./submit";
 import AccessScreen from "../components/AccessScreen";
 import { useHydrated } from "../use-hydrated";
+import { pauseReminders } from "../meals/local-reminders";
 
 export default function LoginForm({ registered = false }: { registered?: boolean }) {
   const hydrated = useHydrated();
   const submitting = useRef(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    void pauseReminders().catch(() => {});
+  }, []);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
