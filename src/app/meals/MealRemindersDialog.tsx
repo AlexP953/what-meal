@@ -20,6 +20,11 @@ export default function MealRemindersDialog({ userId, initialDraft, captureRef, 
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ error?: boolean; message: string }>();
   const lifetime = useRef(true);
+  const feedbackRef = useRef<HTMLParagraphElement>(null);
+
+  useEffect(() => {
+    if (feedback) feedbackRef.current?.scrollIntoView({ block: "nearest" });
+  }, [feedback]);
 
   useEffect(() => {
     lifetime.current = true;
@@ -108,7 +113,7 @@ export default function MealRemindersDialog({ userId, initialDraft, captureRef, 
           <button type="button" className="app-button" disabled={saving || !state?.settings.enabled || state.permission !== "granted" || !state.exact} onClick={() => void run("test")}>Enviar prueba</button>
         </div>
       </form>}
-      {feedback && <p role={feedback.error ? "alert" : "status"} className={`app-feedback mt-4${feedback.error ? " app-error" : ""}`}>{feedback.message}</p>}
+      {feedback && <p ref={feedbackRef} role={feedback.error ? "alert" : "status"} className={`app-feedback mt-4${feedback.error ? " app-error" : ""}`}>{feedback.message}</p>}
     </DiaryDialog>
   );
 }

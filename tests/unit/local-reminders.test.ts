@@ -89,6 +89,9 @@ it("preserves the previous schedule when permission is denied", async () => {
 it("does not ask again when a permission request is refused", async () => {
   native.permission = "prompt";native.request.mockImplementationOnce(async () => ({ display: "denied" }));
   await expect(saveReminders("alice", enabled())).rejects.toThrow("Permite las notificaciones");
+  native.permission = "denied";
+  await expect(saveReminders("alice", enabled())).rejects.toThrow("Permite las notificaciones");
+  expect(native.request).toHaveBeenCalledTimes(1);
   expect(native.cancel).not.toHaveBeenCalled();expect(native.set).not.toHaveBeenCalled();
 });
 
